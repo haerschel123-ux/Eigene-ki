@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.2-pebble"
+VERSION = "5.3-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -78,7 +78,7 @@ def access_password():
     path = BASE_DIR / "access_key.txt"
     if not path.exists():
         BASE_DIR.mkdir(parents=True, exist_ok=True)
-        path.write_text(secrets.token_urlsafe(32) + "\n", encoding="utf-8")
+        path.write_text(secrets.token_urlsafe(18) + "\n", encoding="utf-8")
         try:
             path.chmod(0o600)
         except OSError:
@@ -1129,8 +1129,13 @@ def main():
         print("  PebbleHost hat keine oeffentliche IP an Python uebermittelt.", flush=True)
         print("  IP/Host unter Additional Ports nachsehen (Port {}).".format(port), flush=True)
         print("  Alternativ server_config.json -> public_url eintragen.", flush=True)
-    print("  Studio-Zugangsschlüssel (NICHT der Modell-API-Key):", flush=True)
-    print("  " + password, flush=True)
+    print("  Studio-Zugangsschluessel (NICHT der KI-API-Key):", flush=True)
+    print("KEY=" + password, flush=True)
+    print("  Kopieren: Nur den Wert hinter KEY= markieren.", flush=True)
+    print("  Falls Textauswahl nicht klappt: File Manager >", flush=True)
+    print("  Brigarde_AI_Data > access_key.txt oeffnen.", flush=True)
+    print("  Dort alles markieren und kopieren.", flush=True)
+    print("  Keine Screenshots des Schluessels teilen!", flush=True)
     print("  Auf HTTPS-Reverse-Proxy achten, keine ungeschützten Logins!", flush=True)
     print("  Deine Daten liegen in: " + str(BASE_DIR), flush=True)
     print("  KI-API-Key erst NACH dem Login unter Einstellungen eingeben.", flush=True)
