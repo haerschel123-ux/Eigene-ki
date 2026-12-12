@@ -1,0 +1,68 @@
+# Brigarde AI Studio v5.1 – PebbleHost
+
+Diese Edition führt die Chat-Oberfläche mit animiertem Verarbeitungsstatus auf einem PebbleHost-Python-Hosting aus. Ein Telefon muss dafür nicht eingeschaltet bleiben. **Eine externe KI-API wird weiterhin benötigt**, solange kein eigener kompatibler Modellserver verfügbar ist. Wissensspeicherung ist **kein Modelltraining**.
+
+## Inhalt
+
+- `bot.py`: Komplette Python-App mit responsiver Web-Chatoberfläche und Live-Statusanzeige. Nur Python-Standardbibliothek (Python 3.9+).
+- `server_config.json`: Host und Netzwerkport.
+- `requirements.txt`: Keine zusätzlichen Pakete erforderlich.
+- `test_pebble.py`: Offline-Tests, nicht als Startdatei verwenden.
+
+## Installation: PebbleHost Python Bot Hosting
+
+1. Öffne https://panel.pebblehost.com/ und wähle deinen **Python Bot Hosting**-Dienst. Der gewöhnliche Minecraft-Server oder cPanel-Webhosting ist für dieses Programm kein Ersatz.
+2. Lade `bot.py`, `requirements.txt` und `server_config.json` mit dem **File Manager** hoch. Falls im Panel bereits ein anderes `bot.py` läuft, sichere dieses vorher und überschreibe es nicht unbedacht.
+3. Gehe zu **Additional Ports → Add Port**. Kopiere den tatsächlich zugewiesenen **TCP-Port** sowie die öffentliche IP-Adresse. Falls das Panel keine zusätzlichen Ports anbietet, frage PebbleHost nach der Web-Port-Freigabe deines konkreten Tarifs.
+4. Bearbeite `server_config.json`: Ändere nur die Zahl bei `port` auf den zugewiesenen Port. `host` muss `0.0.0.0` bleiben. Falls die Plattform `BRIGARDE_PORT`, `SERVER_PORT` oder `PORT` als Umgebungsvariable setzt, hat diese Vorrang.
+5. Unter **Pebblehost Loader → Bot Start File** trage `bot.py` ein. Die offizielle PebbleHost-Anleitung bestätigt, dass dieser Dateiname frei wählbar ist und die Python-Version im Panel konfiguriert werden kann. Wähle Python **3.9 oder neuer**.
+6. Starte den Dienst unter **Console**. Dort erscheint `Port: ...` und ein langer **Studio-Zugangsschlüssel**. Dieser Schlüssel wird automatisch erzeugt und im privaten Ordner `Brigarde_AI_Data/access_key.txt` gespeichert. **Nicht veröffentlichen!** Er ist nicht identisch mit deinem KI-API-Key.
+7. Richte eine **HTTPS-Domain / Reverse-Proxy** ein. Erst danach solltest du den Studio-Zugangsschlüssel und deinen KI-API-Key im Browser eingeben. Ein direkter HTTP-Link `http://SERVER-IP:PORT/` eignet sich höchstens für einen kurzen Funktionstest ohne reale Passwörter; die Übertragung ist nicht verschlüsselt.
+8. Besuche die HTTPS-Adresse, logge dich mit dem Studio-Zugangsschlüssel ein, öffne **Einstellungen** und füge deinen OpenRouter- oder OpenAI-Key ein. Der KI-API-Key wird **nur im Arbeitsspeicher** vorgehalten und muss nach einem Neustart neu eingegeben werden.
+
+### Wenn die Oberfläche nicht erreichbar ist
+
+- Der **PebbleHost-Port** muss dem Eintrag `port` entsprechen (z. B. `port: 21345`, nicht der voreingestellte Port 8765).
+- `host` muss `0.0.0.0` lauten; `127.0.0.1` ist von außerhalb des Servers nicht erreichbar.
+- Prüfe, dass `bot.py` als **Startdatei** ausgewählt wurde und die PebbleHost-Konsole `Port: ...` ausgibt.
+- Vergewissere dich, dass die zugewiesene IP/Port-Kombination über deinen Hosting-Tarif öffentlich erreichbar ist.
+- Falls die Anmeldung über den Reverse-Proxy nicht funktioniert, muss dieser `Host` und `X-Forwarded-Proto: https` korrekt weitergeben.
+- **Nicht** `127.0.0.1:8765` im Browser des Telefons öffnen: Das würde auf das Telefon zeigen, nicht auf den PebbleHost-Server.
+
+## Funktionen
+
+- Deutlich sichtbare, pulsierende **KI-arbeitet-Karte** + Sekundenanzeige + echte, vom Server gemeldete Verarbeitungszustände (keine erfundenen Denkprozesse).
+- Chatverläufe und Wissensdatenbank in SQLite unter `Brigarde_AI_Data/`.
+- Download offizieller Programmdokumentationen in kleinen Mengen, optional regelmäßig während das Programm läuft.
+- Projektordner `Brigarde_AI_Data/workspace` mit Dateieditor, Lese- und KI-Schreibvorschlägen nach Freigabe.
+- **Python-Syntax prüfen**, jedoch auf dem Shared-Host **keinen beliebigen Python-Code ausführen**.
+- Zugangsschutz mit zufälligem Studio-Passwort, HTTP-only-Sitzungscookie, Herkunftskontrolle und Begrenzung falscher Logins.
+- Export der eigenen Texte als JSONL und vollständiges ZIP-Backup ohne Studio-Zugangsschlüssel und ohne KI-API-Key.
+
+## Bestehende Daten und Updates
+
+Die bisherige Android-Version speichert ihre Daten auf deinem Telefon; sie werden durch den Upload der Hosting-App **nicht automatisch übernommen**. Der PebbleHost-Ordner `Brigarde_AI_Data` bleibt zwischen normalen Programm-Neustarts bestehen, kann bei Neuinstallationen oder Serverlöschungen jedoch verloren gehen. Verwende regelmäßig die eingebaute Backup-Funktion.
+
+## Sicherheit
+
+- **HTTPS zwingend für echte Zugangsdaten.** Der Python-Server selbst bietet kein HTTPS. Verwende einen TLS-terminierenden Reverse-Proxy oder einen anderen sicheren Zugriff.
+- Das Studio-Zugangspasswort liegt in `Brigarde_AI_Data/access_key.txt`. Kein API-Key ist im Code hinterlegt.
+- Der Modell-API-Key bleibt nur im RAM und wird nicht in `settings.json` geschrieben. Nach Restart neu eintragen.
+- Web-Oberfläche niemals ohne Login veröffentlichen.
+- Als Einzelbenutzer-Dashboard vorgesehen; kein Mehrbenutzer- und Rollen-System.
+- Ein KI-Modell wird hier **nicht** trainiert. Laut PebbleHosts AUP sind AI/ML-Trainingsworkloads auf Shared-Hosting untersagt, für Dedicated Server nur mit vorheriger schriftlicher Genehmigung. **Nicht versuchen, die Nutzungsbedingungen durch Hintergrundtraining zu umgehen.**
+
+## Quellen
+
+- [PebbleHost: Python Bot Hosting Einrichtung](https://help.pebblehost.com/en/discord-bot-hosting/how-to-setup-your-python-based-discord-bot)
+- [PebbleHost: Python Bot Hosting / zusätzliche Ports](https://pebblehost.com/python-discord-bot-hosting)
+- [PebbleHost: Reverse Proxy](https://help.pebblehost.com/en/minecraft/how-to-setup-a-reverse-proxy)
+- [PebbleHost Nutzungsbedingungen / AUP](https://pebblehost.com/src/PebbleHost_TOS.pdf)
+
+## Lokale Tests
+
+```bash
+python -m unittest -v test_pebble.py
+```
+
+**Achtung:** PebbleHosts Pterodactyl-Python-Bot-Dienst wurde in dieser Umgebung nicht live verwendet; das Programm und seine HTTP-API wurden nur lokal getestet. Dein genauer Port, HTTPS-Reverse-Proxy und die API-Verbindung müssen beim Einsatz auf deinem PebbleHost-Tarif geprüft werden.
