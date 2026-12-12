@@ -1,0 +1,6 @@
+# Install ONLY on a separate NVIDIA GPU trainer; never on PebbleHost shared hosting.
+torch>=2.4,<3
+transformers>=4.47,<6
+datasets>=3,<5
+peft>=0.15,<1
+accelerate>=1,<2
