@@ -10,3 +10,12 @@ venv/
 *.sqlite3
 *.db
 *.log
+
+# GPU training outputs are local and must not go into the public repo.
+brigarde-lora/
+checkpoint-*/
+*.safetensors
+*.bin
+*.pt
+*.pth
+brigarde_training_examples.jsonl
