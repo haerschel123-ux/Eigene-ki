@@ -78,3 +78,27 @@ Falls der Hoster keine öffentliche Adresse übermittelt, wird bewusst **kein er
 **Sicherheit:** Eine `http://`-Adresse ist unverschlüsselt; melde dich mit dem Studio-Zugangsschlüssel nur über eine korrekt eingerichtete HTTPS-Domain/Reverse-Proxy an. Der Link enthält absichtlich keine API-Keys oder Login-Schlüssel. Wenn ein Schlüssel in einem Screenshot sichtbar wurde, ersetze ihn in der lokalen Datei `Brigarde_AI_Data/access_key.txt` (bei gestopptem Server) oder setze einen neuen Wert für `BRIGARDE_ADMIN_PASSWORD`.
 
 Nach einem GitHub-Update müssen die Dateien bei PebbleHost synchronisiert und der Prozess neu gestartet werden. Ein GitHub-Commit aktualisiert den laufenden Server nicht automatisch.
+
+## Zugangsschluessel direkt aus PebbleHost kopieren (v5.3)
+
+Nach **Git Pull** und einem Neustart steht in der Konsole eine eigene Zeile:
+
+```text
+KEY=DEIN_PERSOENLICHER_ZUGANGSSCHLUESSEL
+```
+
+Nur den Teil **nach** `KEY=` kopieren und in der Login-Oberflaeche einsetzen.
+Neue Schluessel sind mit 24 Zeichen kurz genug fuer viele mobile Konsolenfenster und trotzdem zufaellig (144 Bit). Bestehende Schluessel bleiben bis zur aktiven Rotation unveraendert.
+
+Wenn das PebbleHost-Panel die Textauswahl auf deinem Handy nicht erlaubt:
+**File Manager -> Brigarde_AI_Data -> access_key.txt** oeffnen und dort
+**Alles markieren -> Kopieren**. Die Datei enthaelt nur deinen Zugangsschluessel.
+
+**Achtung:** Der bisherige Schluessel war auf einem Screenshot lesbar.
+Bitte den Server stoppen, `Brigarde_AI_Data/access_key.txt` loeschen
+und dann den Server neu starten, damit ein neuer, kuerzerer Schluessel entsteht.
+Damit werden weder Chats noch die KI-Einstellungen geloescht. Der
+Schluessel gehoert nicht in GitHub, Discord oder Screenshots.
+
+Die Konsolenoberflaeche selbst kontrolliert PebbleHost; eine echte
+Ein-Klick-Clipboard-Schaltflaeche laesst sich nicht mit Python erzwingen.
