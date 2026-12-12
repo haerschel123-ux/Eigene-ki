@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.1-pebble"
+VERSION = "5.2-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -105,6 +105,44 @@ def hosting_config():
         raise ValueError("BRIGARDE_HOST muss 0.0.0.0, 127.0.0.1 oder :: sein")
     return host, port
 
+
+
+def public_website_url(port, environ=None):
+    """Show a public URL only when an address is provided or known.
+
+    The bind address 0.0.0.0 and private container addresses are NOT public
+    addresses. An explicit HTTPS URL can be configured for a reverse proxy.
+    """
+    env = os.environ if environ is None else environ
+    config_path = Path(__file__).resolve().parent / "server_config.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+    except (OSError, ValueError):
+        config = {}
+    if not isinstance(config, dict):
+        config = {}
+
+    explicit = str(env.get("BRIGARDE_PUBLIC_URL") or config.get("public_url") or "").strip()
+    if explicit:
+        try:
+            parsed = urllib.parse.urlsplit(explicit)
+            if (parsed.scheme in ("http", "https") and parsed.hostname
+                    and not parsed.username and not parsed.password
+                    and not parsed.query and not parsed.fragment
+                    and not any(char.isspace() for char in explicit)):
+                return explicit.rstrip("/") + "/"
+        except ValueError:
+            pass
+
+    allocated_ip = str(env.get("SERVER_IP") or "").strip()
+    try:
+        address = ipaddress.ip_address(allocated_ip)
+    except ValueError:
+        return None
+    if not address.is_global:
+        return None
+    host = "[{}]".format(address.compressed) if address.version == 6 else address.compressed
+    return "http://{}:{}/".format(host, port)
 
 
 def progress_update(stage, detail=""):
@@ -1081,6 +1119,16 @@ def main():
     print("\n" + "=" * 59, flush=True)
     print("  Brigarde AI Studio – PebbleHost v" + VERSION, flush=True)
     print("  Port: {} | Bind: {}".format(port, host), flush=True)
+    website = public_website_url(port)
+    print("  WEBSITE / CHAT-OBERFLAECHE:", flush=True)
+    if website:
+        print("  " + website, flush=True)
+        if website.startswith("http://"):
+            print("  ACHTUNG: HTTP ist unverschluesselt! Login nur ueber HTTPS.", flush=True)
+    else:
+        print("  PebbleHost hat keine oeffentliche IP an Python uebermittelt.", flush=True)
+        print("  IP/Host unter Additional Ports nachsehen (Port {}).".format(port), flush=True)
+        print("  Alternativ server_config.json -> public_url eintragen.", flush=True)
     print("  Studio-Zugangsschlüssel (NICHT der Modell-API-Key):", flush=True)
     print("  " + password, flush=True)
     print("  Auf HTTPS-Reverse-Proxy achten, keine ungeschützten Logins!", flush=True)
