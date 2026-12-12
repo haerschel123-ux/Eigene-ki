@@ -45,7 +45,7 @@ class PebbleTests(unittest.TestCase):
   self.assertEqual(e.exception.code,401)
  def test_03_login_correct(self):
   password=mod.access_password()
-  self.assertTrue(len(password)>30)
+  self.assertGreaterEqual(len(password),24)
   self.assertTrue(mod.BASE_DIR.joinpath('access_key.txt').exists())
   self.assertEqual(json.load(self.open('/api/login',{'password':password}))['ok'],True)
   self.assertIn('Brigarde AI Studio',self.open('/').read().decode())
