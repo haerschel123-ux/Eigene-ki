@@ -143,12 +143,12 @@ auf PebbleHost. So funktioniert er:
 4. Deine KI sucht bis zu 8 neue, geeignete Aufgaben aus **deinen eigenen**
    bisherigen Fragen. Offensichtliche Geheimnisse werden gefiltert.
 5. Die Fragen gehen an OpenRouter. Die API fordert mit
-   \`provider: {"enforce_distillable_text": true}\` explizit nur Provider
+   `provider: {"enforce_distillable_text": true}` explizit nur Provider
    an, deren Modellantworten zum Trainieren anderer Modelle genutzt werden
    duerfen. Pruefe trotzdem die spezifische Modelllizenz.
 6. Das System speichert bis zu 8 neue Antworten mitsamt Herkunft und
    Erstellungsdatum in
-   \`Brigarde_AI_Data/training/examples.jsonl\`. Frueher verwendete Fragen
+   `Brigarde_AI_Data/training/examples.jsonl`. Frueher verwendete Fragen
    werden per SHA-256 erkannt und nicht doppelt eingespeichert.
 7. Unter **Wissen & Lernen** erscheinen die Anzahl gespeicherter
    Trainingsbeispiele und der Status. Du kannst die private JSONL
@@ -157,7 +157,7 @@ auf PebbleHost. So funktioniert er:
 
 Die Sammlung kann OpenRouter-API-Kosten verursachen. Sie wird nur durch
 deinen Befehl gestartet; pro Aufruf maximal acht Fragen. Wenn du im Chat
-\`openrouter/free\` benutzt, sucht die Pipeline im Modellkatalog nur nach
+`openrouter/free` benutzt, sucht die Pipeline im Modellkatalog nur nach
 **kostenlosen, fuer Destillation freigegebenen** Lehrermodellen.
 Wenn kein kompatibles Modell zur Verfuegung steht, wird der Lauf mit
 einer Fehlermeldung beendet, ohne auf ein kostenpflichtiges Modell
@@ -173,25 +173,25 @@ werden durch diese Funktion nicht heruntergeladen.
 
 **Nicht** auf PebbleHost ausfuehren. Auf dem eigenen oder gemieteten
 NVIDIA-GPU-Rechner die Datei
-\`brigarde_training_examples.jsonl\` aus dem Lernbereich
+`brigarde_training_examples.jsonl` aus dem Lernbereich
 herunterladen und dort privat ablegen:
 
-\`\`\`bash
+```bash
 python -m pip install -r requirements-gpu.txt
 python train_gpu.py --dataset brigarde_training_examples.jsonl --output brigarde-lora
-\`\`\`
+```
 
 Der Trainer fine-tuned das offene Modell
-\`Qwen/Qwen2.5-0.5B-Instruct\` mit einem LoRA-Adapter. Das ist ein
+`Qwen/Qwen2.5-0.5B-Instruct` mit einem LoRA-Adapter. Das ist ein
 kleines **Experimentiermodell**, kein GPT-6-Ersatz. Das Modell hat eine
 Apache-2.0-Lizenz, aber vor jedem echten Training muessen Herkunft,
 Rechte und Qualitaet der generierten Beispiele geprueft werden.
-Die Datensaetze sind als \`reviewed: false\` markiert und sollten
+Die Datensaetze sind als `reviewed: false` markiert und sollten
 vor ernsthaftem Training manuell oder durch unabhaengige Tests
 bewertet werden.
 
 Der Trainer erzeugt nach Abschluss neue **Adaptergewichte** im
-Verzeichnis \`brigarde-lora\`. Diese Dateien allein ersetzen noch
+Verzeichnis `brigarde-lora`. Diese Dateien allein ersetzen noch
 nicht die API: Fuer Schluessel-unabhaengige Chats wird ein separater
 Inferenzserver mit Basismodell + trainiertem Adapter benoetigt.
 Ein Trainingsrechner und die Integration eines GPU-Workers sind
@@ -212,6 +212,6 @@ stecken: vor Weitergabe pruefen, HTTPS verwenden, keine API-Keys
 in Prompts schreiben und den GPU-Rechner absichern.
 
 Tests (ohne GPU und ohne echte API-Anfragen):
-\`\`\`bash
+```bash
 python -m unittest -v test_pebble test_learning_pipeline
-\`\`\`
+```
