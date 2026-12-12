@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.4-pebble"
+VERSION = "5.5-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -70,12 +70,12 @@ LOGIN_FAILURES = {}
 # No key appears in the publicly served page or URL.
 COPY_KEY_LOCK = threading.RLock()
 COPY_KEY_STATE = {"pin": "", "deadline": 0.0, "used": True, "failed": 0, "fail_by_ip": {}}
-COPY_KEY_WINDOW_SECONDS = 15 * 60
+COPY_KEY_WINDOW_SECONDS = 5 * 60
 
 
 def issue_copy_key_pin():
     with COPY_KEY_LOCK:
-        pin = "{:08d}".format(secrets.randbelow(100_000_000))
+        pin = "{:04d}".format(secrets.randbelow(10_000))
         COPY_KEY_STATE.update({"pin": pin, "deadline": time.monotonic() + COPY_KEY_WINDOW_SECONDS,
                                "used": False, "failed": 0, "fail_by_ip": {}})
         return pin
@@ -88,9 +88,9 @@ def claim_copy_key_pin(pin, client_ip):
         if state["used"] or time.monotonic() > state["deadline"]:
             return None, "Code abgelaufen oder bereits verwendet. Server neu starten."
         ip_attempts = state["fail_by_ip"].get(client_ip, 0)
-        if ip_attempts >= 5 or state["failed"] >= 20:
+        if ip_attempts >= 2 or state["failed"] >= 3:
             return None, "Zu viele Fehlversuche. Server neu starten."
-        if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{8}", pin) or not hmac.compare_digest(pin, state["pin"]):
+        if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4}", pin) or not hmac.compare_digest(pin, state["pin"]):
             state["failed"] += 1
             state["fail_by_ip"][client_ip] = ip_attempts + 1
             return None, "Falscher Zahlencode."
@@ -930,7 +930,7 @@ document.getElementById('form').addEventListener('submit',async e=>{e.preventDef
 
 COPY_KEY_PAGE = r'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Brigarde AI – Zugangsschlüssel kopieren</title><style>
 *{box-sizing:border-box}body{min-height:100vh;display:grid;place-items:center;margin:0;padding:18px;background:#11161d;color:#f1f8f6;font-family:system-ui,Arial,sans-serif}.card{width:min(440px,100%);padding:26px 22px;background:#1d252d;border:1px solid #33564e;border-radius:20px;box-shadow:0 12px 50px #0007}h1{font-size:23px;margin-top:8px}p{color:#bac9c6;font-size:14px;line-height:1.55}.hint{background:#30271f;border:1px solid #70553b;padding:12px;border-radius:12px;color:#ffe0b0}input{width:100%;padding:14px;font:inherit;background:#10171d;color:white;border:1px solid #5a786e;border-radius:12px}#pin{font-size:25px;letter-spacing:5px;text-align:center}button{width:100%;padding:14px;border:0;border-radius:12px;margin-top:12px;background:#42c9a1;color:#08261e;font:inherit;font-weight:750}button:disabled{opacity:.5}#result{display:none;margin-top:20px}#secret{font-size:14px;letter-spacing:0}#error{min-height:22px;color:#ff9e9e}a{color:#85e7cb;text-decoration:none}.muted{color:#95aaa3}
-</style></head><body><main class="card"><h1>Schlüssel kopieren</h1><p>Gib hier den <b>8-stelligen Kopier-Code</b> ein, den PebbleHost beim Start anzeigt. Der Code ist 15 Minuten gültig und kann nur einmal verwendet werden.</p><p class="hint" id="warning">Nur über eine HTTPS-geschützte Domain verwenden! Auf einer HTTP-Verbindung können Schlüssel abgefangen werden.</p><form id="form"><label for="pin">Einmal-Code aus der Konsole</label><input id="pin" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" autocomplete="one-time-code" required placeholder="12345678"><button id="reveal" type="submit">Schlüssel anzeigen</button></form><p id="error" role="alert"></p><section id="result"><label for="secret">Dein Zugangsschlüssel</label><input id="secret" type="text" readonly autocomplete="off" spellcheck="false"><button id="copy" type="button">Schlüssel kopieren</button><p class="muted">Wenn die Kopierfunktion blockiert wird: lange auf das Feld drücken und „Alles auswählen“ wählen. Teile keine Screenshots davon.</p></section><p><a href="/">Zurück zum Login</a></p></main><script>
+</style></head><body><main class="card"><h1>Schlüssel kopieren</h1><p>Gib hier den <b>4-stelligen Kopier-Code</b> ein, den PebbleHost beim Start anzeigt. Der Code ist 5 Minuten gültig und kann nur einmal verwendet werden.</p><p class="hint" id="warning">Nur über eine HTTPS-geschützte Domain verwenden! Auf einer HTTP-Verbindung können Schlüssel abgefangen werden.</p><form id="form"><label for="pin">Einmal-Code aus der Konsole</label><input id="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" required placeholder="1234"><button id="reveal" type="submit">Schlüssel anzeigen</button></form><p id="error" role="alert"></p><section id="result"><label for="secret">Dein Zugangsschlüssel</label><input id="secret" type="text" readonly autocomplete="off" spellcheck="false"><button id="copy" type="button">Schlüssel kopieren</button><p class="muted">Wenn die Kopierfunktion blockiert wird: lange auf das Feld drücken und „Alles auswählen“ wählen. Teile keine Screenshots davon.</p></section><p><a href="/">Zurück zum Login</a></p></main><script>
 const form=document.getElementById('form'),pin=document.getElementById('pin'),result=document.getElementById('result'),err=document.getElementById('error'),secret=document.getElementById('secret');
 if(location.protocol==='https:')document.getElementById('warning').hidden=true;
 form.addEventListener('submit',async e=>{e.preventDefault();err.textContent='';const btn=document.getElementById('reveal');btn.disabled=true;try{const r=await fetch('/api/copy-key',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({pin:pin.value})});const j=await r.json();if(!r.ok||!j.key)throw Error(j.error||'Code nicht akzeptiert.');secret.value=j.key;form.style.display='none';result.style.display='block';secret.focus();secret.select();}catch(ex){err.textContent=ex.message;btn.disabled=false;}});
@@ -1190,7 +1190,7 @@ def main():
     else:
         print("  LINK: http://SERVER-IP:{}/copy-key".format(port), flush=True)
     print("  EINMAL-CODE: " + copy_pin, flush=True)
-    print("  15 Min gueltig, nur 1x verwendbar, max. 5 Versuche pro IP.", flush=True)
+    print("  5 Min gueltig, nur 1x verwendbar, max. 2 Versuche pro IP / 3 gesamt.", flush=True)
     print("  Im Browser Zahlencode eingeben, dann Kopieren tippen.", flush=True)
     print("  Bei Ablauf einfach Server neu starten.", flush=True)
     print("  Zugangsschluessel im File Manager: Brigarde_AI_Data/access_key.txt", flush=True)
