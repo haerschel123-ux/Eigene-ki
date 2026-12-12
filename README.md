@@ -66,3 +66,15 @@ python -m unittest -v test_pebble.py
 ```
 
 **Achtung:** PebbleHosts Pterodactyl-Python-Bot-Dienst wurde in dieser Umgebung nicht live verwendet; das Programm und seine HTTP-API wurden nur lokal getestet. Dein genauer Port, HTTPS-Reverse-Proxy und die API-Verbindung müssen beim Einsatz auf deinem PebbleHost-Tarif geprüft werden.
+
+
+## Website direkt in der PebbleHost-Konsole anzeigen (v5.2)
+
+Beim Start erscheint eine zusätzliche Zeile **WEBSITE / CHAT-OBERFLAECHE**.
+Ist auf PebbleHost eine öffentlich erreichbare `SERVER_IP` als Umgebungsvariable vorhanden, wird eine URL der Form `http://SERVER-IP:PORT/` angezeigt. Der Port kommt weiterhin aus der PebbleHost-Umgebung (beispielsweise `SERVER_PORT`).
+
+Falls der Hoster keine öffentliche Adresse übermittelt, wird bewusst **kein erfundener Link** angezeigt. Öffne in diesem Fall im PebbleHost-Panel `Additional Ports` bzw. `Network` und kopiere den öffentlichen Host. Du kannst die Adresse in `server_config.json` unter `public_url` eintragen, beispielsweise eine eigene HTTPS-Domain. Alternativ wird die Umgebungsvariable `BRIGARDE_PUBLIC_URL` unterstützt.
+
+**Sicherheit:** Eine `http://`-Adresse ist unverschlüsselt; melde dich mit dem Studio-Zugangsschlüssel nur über eine korrekt eingerichtete HTTPS-Domain/Reverse-Proxy an. Der Link enthält absichtlich keine API-Keys oder Login-Schlüssel. Wenn ein Schlüssel in einem Screenshot sichtbar wurde, ersetze ihn in der lokalen Datei `Brigarde_AI_Data/access_key.txt` (bei gestopptem Server) oder setze einen neuen Wert für `BRIGARDE_ADMIN_PASSWORD`.
+
+Nach einem GitHub-Update müssen die Dateien bei PebbleHost synchronisiert und der Prozess neu gestartet werden. Ein GitHub-Commit aktualisiert den laufenden Server nicht automatisch.
