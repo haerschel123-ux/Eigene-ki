@@ -86,5 +86,24 @@ class PebbleTests(unittest.TestCase):
  def test_11_main_page_status_ui(self):
   self.assertIn('ai-work-card',mod.HTML_PAGE)
   self.assertIn('/api/progress',mod.HTML_PAGE)
+ def test_12_copy_key_single_use(self):
+  pin=mod.issue_copy_key_pin()
+  page=self.open('/copy-key').read().decode()
+  self.assertIn('Schlüssel kopieren',page)
+  self.assertNotIn(mod.access_password(),page)
+  self.assertEqual(json.load(self.open('/api/copy-key',{'pin':pin}))['key'],mod.access_password())
+  with self.assertRaises(urllib.error.HTTPError) as expired:
+   self.open('/api/copy-key',{'pin':pin})
+  self.assertEqual(expired.exception.code,403)
+ def test_13_copy_key_origin_and_timeout(self):
+  pin=mod.issue_copy_key_pin()
+  with self.assertRaises(urllib.error.HTTPError) as bad_origin:
+   self.open('/api/copy-key',{'pin':pin},origin='https://evil.example')
+  self.assertEqual(bad_origin.exception.code,403)
+  mod.COPY_KEY_STATE['deadline']=0
+  with self.assertRaises(urllib.error.HTTPError) as expired:
+   self.open('/api/copy-key',{'pin':pin})
+  self.assertEqual(expired.exception.code,403)
+
 
 if __name__=='__main__':unittest.main(verbosity=2)
