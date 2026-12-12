@@ -1,0 +1,12 @@
+# Private runtime data and secrets
+Brigarde_AI_Data/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite3
+*.db
+*.log
