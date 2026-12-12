@@ -57,6 +57,47 @@ def _get_prompts(db_path):
         ).fetchall()]
 
 
+def choose_training_model(selected_model):
+    """For openrouter/free, find a free, distillable chat model.
+
+    Never silently change to a paid model or a model without distillation rights.
+    """
+    if selected_model != "openrouter/free":
+        return selected_model
+    endpoint = ("https://openrouter.ai/api/v1/models?"
+                "distillable=true&max_price=0&max_output_price=0")
+    request = urllib.request.Request(
+        endpoint, headers={"User-Agent": "BrigardeAI/5.6", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read(2_000_000).decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise RuntimeError("Die kostenlosen, destillierbaren Modelle konnten nicht abgefragt werden.") from None
+    candidates = []
+    for model in payload.get("data", []):
+        if not isinstance(model, dict) or not model.get("id"):
+            continue
+        prices = model.get("pricing") or {}
+        try:
+            if float(prices.get("prompt", -1)) > 0 or float(prices.get("completion", -1)) > 0:
+                continue
+        except (ValueError, TypeError):
+            continue
+        if float(prices.get("prompt", -1)) < 0 or float(prices.get("completion", -1)) < 0:
+            continue
+        if model.get("endpoints") and "/api/v1/chat/completions" not in model["endpoints"]:
+            continue
+        candidates.append(model)
+    if not candidates:
+        raise RuntimeError(
+            "Derzeit kein kostenloses Modell mit erlaubter Text-Destillation verfügbar. "
+            "Wähle ein geeignetes Modell aus dem OpenRouter-Distillable-Katalog."
+        )
+    candidates.sort(key=lambda item: int(item.get("context_length") or 0), reverse=True)
+    return str(candidates[0]["id"])
+
+
 def ask_licensed_teacher(api_key, model, prompt, timeout=60):
     """Fail closed: only responses routed to distillable model endpoints."""
     request_body = {
@@ -114,6 +155,7 @@ def run_learning_session(db_path, storage_dir, api_key, model, status=None, max_
     if not isinstance(model, str) or not model.strip():
         raise ValueError("Ein OpenRouter-Modell muss ausgewählt sein.")
     max_items = max(1, min(int(max_items), MAX_ITEMS_PER_RUN))
+    teacher_model = choose_training_model(model)
     storage = Path(storage_dir)
     storage.mkdir(parents=True, exist_ok=True)
     file_path = storage / "examples.jsonl"
@@ -140,7 +182,7 @@ def run_learning_session(db_path, storage_dir, api_key, model, status=None, max_
         if status:
             status("Trainingsbeispiele sammeln", "OpenRouter: Aufgabe {} von {} (nur destillierbare Modelle)".format(index, len(pending)))
         try:
-            answer, model_used = teacher(api_key, model, prompt)
+            answer, model_used = teacher(api_key, teacher_model, prompt)
             record = {
                 "messages": [
                     {"role": "user", "content": prompt},
