@@ -128,3 +128,90 @@ KI-Schluessel und Chatdaten nicht auf GitHub hochladen.
 
 Falls die Clipboard-Funktion auf einer HTTP-Seite vom Browser blockiert
 wird, kann das Schluesselfeld per langem Tippen markiert werden.
+
+
+## "Lerne alles" und echtes Modelltraining (v5.6)
+
+Die Brigarde-AI-Weboberflaeche bietet jetzt den Befehl **Lerne alles**.
+Dieser Befehl ist fuer _Trainingsdaten-Sammlung_ gedacht, nicht fuer GPU-Training
+auf PebbleHost. So funktioniert er:
+
+1. Melde dich auf der HTTPS-gesicherten Brigarde-AI-Webseite an.
+2. Waehle **OpenRouter**, gib deinen API-Key ein und verwende vorzugsweise
+   ein fuer Text-Destillation freigegebenes Modell.
+3. Schreibe im Chat exakt **Lerne alles** oder **Brigarde, lerne alles was du zu lernen hast**.
+4. Deine KI sucht bis zu 8 neue, geeignete Aufgaben aus **deinen eigenen**
+   bisherigen Fragen. Offensichtliche Geheimnisse werden gefiltert.
+5. Die Fragen gehen an OpenRouter. Die API fordert mit
+   \`provider: {"enforce_distillable_text": true}\` explizit nur Provider
+   an, deren Modellantworten zum Trainieren anderer Modelle genutzt werden
+   duerfen. Pruefe trotzdem die spezifische Modelllizenz.
+6. Das System speichert bis zu 8 neue Antworten mitsamt Herkunft und
+   Erstellungsdatum in
+   \`Brigarde_AI_Data/training/examples.jsonl\`. Frueher verwendete Fragen
+   werden per SHA-256 erkannt und nicht doppelt eingespeichert.
+7. Unter **Wissen & Lernen** erscheinen die Anzahl gespeicherter
+   Trainingsbeispiele und der Status. Du kannst die private JSONL
+   herunterladen. **Die trainierten Gewichte stehen weiterhin auf Nein**,
+   solange kein separates Modelltraining ausgefuehrt wurde.
+
+Die Sammlung kann OpenRouter-API-Kosten verursachen. Sie wird nur durch
+deinen Befehl gestartet; pro Aufruf maximal acht Fragen. Wenn du im Chat
+\`openrouter/free\` benutzt, sucht die Pipeline im Modellkatalog nur nach
+**kostenlosen, fuer Destillation freigegebenen** Lehrermodellen.
+Wenn kein kompatibles Modell zur Verfuegung steht, wird der Lauf mit
+einer Fehlermeldung beendet, ohne auf ein kostenpflichtiges Modell
+umzuschalten. Aktuelle Quellen:
+https://openrouter.ai/collections/distillable-models/
+https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties
+
+**Die originalen Trainingsdaten fremder KI-Modelle lassen sich NICHT ueber
+einen OpenRouter-Token auslesen.** Auch die Gewichte von OpenRouter-Modellen
+werden durch diese Funktion nicht heruntergeladen.
+
+### Ein eigenes neuronales Modell wirklich trainieren (separate GPU)
+
+**Nicht** auf PebbleHost ausfuehren. Auf dem eigenen oder gemieteten
+NVIDIA-GPU-Rechner die Datei
+\`brigarde_training_examples.jsonl\` aus dem Lernbereich
+herunterladen und dort privat ablegen:
+
+\`\`\`bash
+python -m pip install -r requirements-gpu.txt
+python train_gpu.py --dataset brigarde_training_examples.jsonl --output brigarde-lora
+\`\`\`
+
+Der Trainer fine-tuned das offene Modell
+\`Qwen/Qwen2.5-0.5B-Instruct\` mit einem LoRA-Adapter. Das ist ein
+kleines **Experimentiermodell**, kein GPT-6-Ersatz. Das Modell hat eine
+Apache-2.0-Lizenz, aber vor jedem echten Training muessen Herkunft,
+Rechte und Qualitaet der generierten Beispiele geprueft werden.
+Die Datensaetze sind als \`reviewed: false\` markiert und sollten
+vor ernsthaftem Training manuell oder durch unabhaengige Tests
+bewertet werden.
+
+Der Trainer erzeugt nach Abschluss neue **Adaptergewichte** im
+Verzeichnis \`brigarde-lora\`. Diese Dateien allein ersetzen noch
+nicht die API: Fuer Schluessel-unabhaengige Chats wird ein separater
+Inferenzserver mit Basismodell + trainiertem Adapter benoetigt.
+Ein Trainingsrechner und die Integration eines GPU-Workers sind
+noch nicht konfiguriert; der Chatbefehl startet deshalb noch
+**keinen autonomen GPU-Trainingsjob**.
+
+### Wichtig: PebbleHost und Datenschutz
+
+Laut den PebbleHost-Nutzungsbedingungen sind Machine-Learning-Training
+und vergleichbare hohe Rechenlasten auf Shared-Hosting-Diensten untersagt:
+https://pebblehost.com/src/PebbleHost_TOS.pdf
+
+Deshalb trennt das Projekt Chat/Webserver und eigentlichen GPU-Trainer.
+Alle Trainingsdaten bleiben privat auf deinem Server; sie werden
+nicht zu GitHub hochgeladen. Die Beispiele enthalten deine eigenen
+Fragen, daher koennen darin dennoch vertrauliche Informationen
+stecken: vor Weitergabe pruefen, HTTPS verwenden, keine API-Keys
+in Prompts schreiben und den GPU-Rechner absichern.
+
+Tests (ohne GPU und ohne echte API-Anfragen):
+\`\`\`bash
+python -m unittest -v test_pebble test_learning_pipeline
+\`\`\`
