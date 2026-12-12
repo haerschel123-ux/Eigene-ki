@@ -695,6 +695,7 @@ def start_training_data_collection():
                         type(exc).__name__, redact(str(exc))[:180]),
                 })
 
+    refresh_documents()  # refresh retrieval knowledge separately; not fed to neural training
     threading.Thread(target=worker, daemon=True, name="BrigardeLicensedData").start()
     return (
         "Ich sammle jetzt bis zu **8 Trainingsbeispiele** aus deinen eigenen früheren "
