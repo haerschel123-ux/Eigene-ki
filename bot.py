@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.5-pebble"
+VERSION = "5.6-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -57,6 +57,8 @@ TASK_LOCK = threading.RLock()
 AUTH_TOKEN = secrets.token_urlsafe(28)
 PENDING = {}
 LEARN_STATE = {"running": False, "last_result": "Noch kein Download", "last_time": None}
+TRAIN_LOCK = threading.RLock()
+TRAIN_STATE = {"running": False, "last_result": "Noch keine Trainingsdaten erzeugt", "last_time": None, "created": 0, "weights_trained": False}
 
 # Live request stages describe observable application work. They do NOT expose
 # the external model's hidden reasoning or invent a completion percentage.
@@ -645,6 +647,62 @@ def advance_agent(chat_id, messages, rounds=0):
     return {"chat_id": chat_id, "reply": text}
 
 
+
+def training_command(text):
+    """Only explicit chat commands start synthetic-data collection."""
+    return bool(re.fullmatch(
+        r"(?:brigarde[\s,.:!-]+)?lerne\s+alles(?:\s*,?\s*was\s+du\s+zu\s+lernen\s+hast)?[.! ]*",
+        text.strip().casefold(),
+    ))
+
+
+def start_training_data_collection():
+    """PebbleHost only creates licensed examples; never starts GPU training."""
+    with LOCK:
+        provider, key, model = RUNTIME.provider, RUNTIME.api_key, RUNTIME.model
+    if provider != "openrouter" or not key:
+        return ("Bitte wähle unter Einstellungen **OpenRouter** und gib deinen Key ein. "
+                "Zum Erstellen von Trainingsbeispielen sind ausschließlich Modelle zulässig, "
+                "die Text-Destillation ausdrücklich erlauben.")
+    with TRAIN_LOCK:
+        if TRAIN_STATE["running"]:
+            return "Die Datensammlung läuft bereits. Den aktuellen Stand findest du im Lernbereich."
+        TRAIN_STATE.update({"running": True, "last_result": "Datensammlung gestartet", "created": 0})
+
+    def worker():
+        try:
+            from learning_pipeline import run_learning_session
+            result = run_learning_session(
+                DB_PATH, BASE_DIR / "training", key, model, max_items=8,
+            )
+            with TRAIN_LOCK:
+                TRAIN_STATE.update({
+                    "running": False, "created": result["created"],
+                    "last_result": "{} neue Beispiele, {} Fehler. {}".format(
+                        result["created"], result["failed"],
+                        result["first_error"] or result["message"]),
+                    "last_time": now(),
+                })
+        except Exception as exc:
+            with TRAIN_LOCK:
+                TRAIN_STATE.update({
+                    "running": False, "last_time": now(),
+                    "last_result": "Datensammlung fehlgeschlagen: {}: {}".format(
+                        type(exc).__name__, redact(str(exc))[:180]),
+                })
+
+    threading.Thread(target=worker, daemon=True, name="BrigardeLicensedData").start()
+    return (
+        "Ich sammle jetzt bis zu **8 Trainingsbeispiele** aus deinen eigenen früheren "
+        "Programmieraufgaben. OpenRouter wird dabei nur mit Modellen angefragt, "
+        "deren Textantworten für Destillation freigegeben sind. Das kann API-Kosten "
+        "verursachen. Unter **Lernen** siehst du die gesammelten Beispiele. "
+        "**Wichtig:** Das ist die Erstellung von Trainingsdaten, kein Training der "
+        "Modellgewichte. Für echtes Fine-Tuning brauchen wir einen GPU-Rechner "
+        "außerhalb von PebbleHost."
+    )
+
+
 def respond_chat(data):
     content = str(data.get("message", "")).strip()
     if not content or len(content) > 20000:
@@ -653,6 +711,11 @@ def respond_chat(data):
         if RUNTIME.provider != "local" and not RUNTIME.api_key:
             raise ValueError("Bitte zuerst den API-Key in den Einstellungen eingeben.")
     chat_id = ensure_chat(data.get("chat_id"), content)
+    if training_command(content):
+        save_message(chat_id, "user", content)
+        reply = start_training_data_collection()
+        save_message(chat_id, "assistant", reply)
+        return {"chat_id": chat_id, "reply": reply}
     with TASK_LOCK:
         if chat_id in PENDING:
             raise ValueError("Zuerst die ausstehende Dateiaktion bestätigen oder ablehnen.")
@@ -701,6 +764,7 @@ def stats():
         "user_messages": rows("SELECT count(*) AS n FROM messages WHERE role='user'")[0]["n"],
         "weights_trained": False,
         "learning": dict(LEARN_STATE),
+        "training": dict(TRAIN_STATE),
     }
 
 
@@ -1076,6 +1140,15 @@ class Handler(BaseHTTPRequestHandler):
                 filename = Path(path).name.replace('"', '')
                 return self.send_bytes(200, content, "text/plain; charset=utf-8",
                                        {"Content-Disposition": 'attachment; filename="{}"'.format(filename)})
+            if route == "/api/training/download":
+                training_data = BASE_DIR / "training" / "examples.jsonl"
+                if not training_data.is_file():
+                    return self.json_response({"error": "Noch keine Trainingsbeispiele vorhanden."}, 404)
+                data = training_data.read_bytes()
+                if len(data) > 10_000_000:
+                    raise ValueError("Trainingsdatei überschreitet Downloadlimit.")
+                return self.send_bytes(200, data, "application/x-ndjson; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="brigarde_training_examples.jsonl"'})
             if route == "/api/export":
                 content = export_user_data()
                 return self.send_bytes(200, content, "application/x-ndjson; charset=utf-8",
