@@ -102,3 +102,29 @@ Schluessel gehoert nicht in GitHub, Discord oder Screenshots.
 
 Die Konsolenoberflaeche selbst kontrolliert PebbleHost; eine echte
 Ein-Klick-Clipboard-Schaltflaeche laesst sich nicht mit Python erzwingen.
+
+
+## Browser-Seite zum Kopieren des Zugangsschluessels (v5.4)
+
+Du musst den langen Schluessel nicht mehr im PebbleHost-Terminal markieren.
+
+1. In PebbleHost **Git Pull** ausfuehren und Server **neu starten**.
+2. In der Konsole steht **EINMAL-CODE: 12345678** (Beispiel, deine acht Ziffern sind anders).
+3. Die Seite **/copy-key** deiner KI im Browser oeffnen, z. B. ueber den Link auf der Loginseite.
+4. Zahlencode eintippen, **Schluessel anzeigen** und **Schluessel kopieren** tippen.
+
+Der PIN gilt 15 Minuten, kann nur ein einziges Mal verwendet werden und ist auf
+fuenf falsche Versuche pro IP sowie 20 falsche Versuche global begrenzt.
+Ist er abgelaufen, starte den Server neu. Bestehende Schluessel werden bei einem
+Neustart **nicht** automatisch ausgetauscht.
+
+**Sicherheit:** Die /copy-key-Webseite ist oeffentlich erreichbar, gibt aber
+ohne korrekten zeitlich begrenzten PIN keinen Zugangsschluessel aus. Verwende
+unbedingt eine **HTTPS-Domain** bevor du vertrauliche Daten eingibst.
+Auf deinem bisherigen HTTP-Link koennten PIN und Schluessel abgefangen werden.
+Der bereits auf einem Screenshot sichtbare Studio-Schluessel sollte
+erneuert werden: Stop -> Brigarde_AI_Data/access_key.txt loeschen -> Start.
+KI-Schluessel und Chatdaten nicht auf GitHub hochladen.
+
+Falls die Clipboard-Funktion auf einer HTTP-Seite vom Browser blockiert
+wird, kann das Schluesselfeld per langem Tippen markiert werden.
