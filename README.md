@@ -104,17 +104,17 @@ Die Konsolenoberflaeche selbst kontrolliert PebbleHost; eine echte
 Ein-Klick-Clipboard-Schaltflaeche laesst sich nicht mit Python erzwingen.
 
 
-## Browser-Seite zum Kopieren des Zugangsschluessels (v5.4)
+## Browser-Seite zum Kopieren des Zugangsschluessels (v5.5)
 
 Du musst den langen Schluessel nicht mehr im PebbleHost-Terminal markieren.
 
 1. In PebbleHost **Git Pull** ausfuehren und Server **neu starten**.
-2. In der Konsole steht **EINMAL-CODE: 12345678** (Beispiel, deine acht Ziffern sind anders).
+2. In der Konsole steht **EINMAL-CODE: 1234** (Beispiel, deine vier Ziffern sind anders).
 3. Die Seite **/copy-key** deiner KI im Browser oeffnen, z. B. ueber den Link auf der Loginseite.
 4. Zahlencode eintippen, **Schluessel anzeigen** und **Schluessel kopieren** tippen.
 
-Der PIN gilt 15 Minuten, kann nur ein einziges Mal verwendet werden und ist auf
-fuenf falsche Versuche pro IP sowie 20 falsche Versuche global begrenzt.
+Der PIN gilt 5 Minuten, kann nur ein einziges Mal verwendet werden und ist auf
+zwei falsche Versuche pro IP sowie drei falsche Versuche global begrenzt.
 Ist er abgelaufen, starte den Server neu. Bestehende Schluessel werden bei einem
 Neustart **nicht** automatisch ausgetauscht.
 
