@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.6-pebble"
+VERSION = "5.7-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -369,7 +369,7 @@ def relevant_memory(query, chat_id):
     if not words:
         return ""
     found = []
-    notes = rows("SELECT title,content,source,source_url FROM knowledge ORDER BY updated_at DESC LIMIT 100")
+    notes = rows("SELECT title,content,source,source_url FROM knowledge ORDER BY updated_at DESC LIMIT 1000")
     for note in notes:
         value = note["title"] + " " + note["content"]
         score = score_text(value, words) + score_text(note["title"], words) * 3
@@ -770,6 +770,7 @@ def stats():
         "weights_trained": False,
         "learning": dict(LEARN_STATE),
         "training": dict(TRAIN_STATE),
+        "imported_examples": sum(1 for line in (BASE_DIR / "training" / "imported_examples.jsonl").open(encoding="utf-8") if line.strip()) if (BASE_DIR / "training" / "imported_examples.jsonl").is_file() else 0,
         "training_examples": sum(1 for line in (BASE_DIR / "training" / "examples.jsonl").open(encoding="utf-8") if line.strip()) if (BASE_DIR / "training" / "examples.jsonl").is_file() else 0,
     }
 
@@ -1083,12 +1084,12 @@ class Handler(BaseHTTPRequestHandler):
             cookie += "; Secure"
         return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": cookie})
 
-    def parse_json(self):
+    def parse_json(self, max_size=MAX_BODY_BYTES):
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise ValueError("Ungültiger Content-Length-Header")
-        if size <= 0 or size > MAX_BODY_BYTES:
+        if size <= 0 or size > max_size:
             raise ValueError("Anfrage zu groß oder leer")
         try:
             data = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -1148,6 +1149,15 @@ class Handler(BaseHTTPRequestHandler):
                 filename = Path(path).name.replace('"', '')
                 return self.send_bytes(200, content, "text/plain; charset=utf-8",
                                        {"Content-Disposition": 'attachment; filename="{}"'.format(filename)})
+            if route == "/api/training/imported/download":
+                imported = BASE_DIR / "training" / "imported_examples.jsonl"
+                if not imported.is_file():
+                    return self.json_response({"error": "Noch keine öffentlichen Beispiele importiert."}, 404)
+                data = imported.read_bytes()
+                if len(data) > 10_000_000:
+                    raise ValueError("Downloadlimit überschritten.")
+                return self.send_bytes(200, data, "application/x-ndjson; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="brigarde_public_imported_examples.jsonl"'})
             if route == "/api/training/download":
                 training_data = BASE_DIR / "training" / "examples.jsonl"
                 if not training_data.is_file():
@@ -1193,7 +1203,30 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/logout":
             return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
         try:
-            value = self.parse_json()
+            value = self.parse_json(4_300_000 if route in ("/api/vision", "/api/dataset/import") else MAX_BODY_BYTES)
+            if route == "/api/dataset/import":
+                from studio_addons import import_public_dataset
+                result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
+                return self.json_response(result)
+            if route == "/api/vision":
+                from studio_addons import analyze_image
+                with LOCK:
+                    provider, api_key = RUNTIME.provider, RUNTIME.api_key
+                if provider != "openrouter":
+                    raise ValueError("Für Bilderkennung bitte OpenRouter auswählen.")
+                return self.json_response(analyze_image(
+                    api_key, value.get("model", "google/gemini-3-flash-preview"),
+                    value.get("prompt", "Beschreibe dieses Bild präzise auf Deutsch."),
+                    value.get("image", "")))
+            if route == "/api/image/generate":
+                from studio_addons import generate_image
+                with LOCK:
+                    provider, api_key = RUNTIME.provider, RUNTIME.api_key
+                if provider != "openrouter":
+                    raise ValueError("Für Bildgenerierung bitte OpenRouter auswählen.")
+                return self.json_response(generate_image(
+                    api_key, value.get("model", "bytedance-seed/seedream-4.5"),
+                    value.get("prompt", ""), value.get("aspect", "1:1")))
             if route == "/api/settings":
                 return self.json_response(RUNTIME.change(value))
             if route == "/api/chat":
