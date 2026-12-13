@@ -967,7 +967,16 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <div id="knowledgeView" class="view hidden"><div class="scroll"><div class="section"><h2>Wissen & Lernen</h2><p>Gesprächsverlauf und Quellen werden automatisch als abrufbares Gedächtnis verwendet. Das ist <b>kein</b> Training neuronaler Gewichte.</p>
  <div class="panel"><h3>Dein Lernstand</h3><div id="learningStats" class="muted">Lade ...</div><div class="btnrow"><button class="btn primary" onclick="refreshDocs()">↻ Programmierwissen aktualisieren</button><button class="btn" onclick="exportTraining()">Eigene Daten (.jsonl)</button><button class="btn" onclick="downloadTrainingExamples()">Trainingsbeispiele (.jsonl)</button><button class="btn" onclick="downloadBackup()">Vollständiges Backup (.zip)</button></div><div id="learnStatus" class="tiny"></div></div>
  <div class="panel"><h3>Trainingsdaten für das eigene Modell</h3><p>Schreibe im Chat <b>Lerne alles</b>. Dann werden aus deinen bisherigen eigenen Programmierfragen bis zu 8 neue Trainingsbeispiele mit einem freigegebenen OpenRouter-Lehrermodell erzeugt (kann Kosten verursachen). Das trainiert noch keine Gewichte auf PebbleHost.</p><div id="trainingStatus" class="tiny">Noch kein Trainingslauf.</div></div>
- <div class="panel"><h3>Öffentliche Trainingsdaten importieren</h3><p>Bis zu <b>25 MB</b>: einzelne Datensatz-ZIPs oder die gesamte <b>Brigarde_AI_Alle_Trainings_ZIPs.zip</b> mit allen 32 Unterpaketen direkt hochladen. Kein vorheriges Entpacken erforderlich. Der Import erweitert das Nachschlagewissen, trainiert aber noch keine Modellgewichte.</p><input type="file" id="datasetZip" accept=".zip,application/zip"><div class="btnrow"><button class="btn primary" onclick="importDatasetZip()">Datensatz-ZIP importieren</button><button class="btn" onclick="downloadImportedExamples()">Importierte Trainingsbeispiele herunterladen</button></div><div id="importStatus" class="tiny"></div></div>
+ <div class="panel"><h3>Öffentliche Trainingsdaten importieren</h3><p>Bis zu <b>100 MB je ZIP</b>, mehrere ZIPs nacheinander. Auch <b>Brigarde_AI_Alle_Trainings_ZIPs.zip</b> mit 32 Unterpaketen geht direkt. Alle Uploads werden in kleinen Teilen übertragen; der Server bestätigt jedes importierte Paket. Hochladen erweitert den Wissensspeicher, trainiert aber keine Modellgewichte.</p>
+ <label for="datasetZip">Trainingspakete auswählen (mehrere ZIPs möglich)</label><input type="file" id="datasetZip" accept=".zip,application/zip" multiple onchange="showDatasetSelection()">
+ <div id="datasetSelected" class="tiny" aria-live="polite">Noch keine Dateien ausgewählt.</div>
+ <div class="btnrow"><button class="btn primary" id="datasetImportButton" onclick="importDatasetZip()">ZIPs importieren</button><button class="btn" onclick="downloadImportedExamples()">Trainingsbeispiele herunterladen</button></div>
+ <progress id="datasetProgress" max="100" value="0" style="width:100%;height:13px;margin:12px 0 4px;accent-color:#42c7a2"></progress>
+ <div id="importStatus" class="tiny" role="status" aria-live="polite">Noch kein Import gestartet.</div>
+ <div id="datasetImportResults" class="tiny" style="white-space:pre-wrap;margin-top:8px"></div>
+ <h4 style="margin:15px 0 6px;font-size:13px">Bestätigte letzte Imports</h4>
+ <div id="datasetHistory" class="tiny">Noch kein bestätigter Import.</div>
+ </div>
  <div class="panel"><h3>Wissen manuell beibringen</h3><label for="knowTitle">Titel</label><input id="knowTitle" placeholder="z. B. Meine Discord-Bot-Konventionen"><label for="knowContent">Wissen / Regeln / Code</label><textarea class="big" id="knowContent" placeholder="Schreibe hier Informationen, die die KI bei späteren Fragen berücksichtigen soll."></textarea><div class="btnrow"><button class="btn primary" onclick="addKnowledge()">Wissen speichern</button></div></div>
  <h3>Gespeichertes Wissen</h3><div id="knowledgeList"></div></div></div></div>
  <div id="mediaView" class="view hidden"><div class="scroll"><div class="section"><h2>Bilder & KI-Vision</h2><p>Nutze OpenRouter-Modelle, die Bilder verstehen oder erstellen können. Bilddaten werden an den gewählten Modellanbieter gesendet. <b>Auf HTTP können Fotos und Schlüssel abgefangen werden – HTTPS einrichten!</b> Bildgenerierung kann kostenpflichtig sein.</p>
@@ -1120,16 +1129,105 @@ let lastGeneratedImage='';
 function readFileAsDataUrl(file){
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Datei kann nicht gelesen werden'));reader.readAsDataURL(file);});
 }
-async function importDatasetZip(){
- const file=$('datasetZip').files[0];if(!file)return showToast('ZIP-Datei auswählen.',true);
- if(file.size>25000000)return showToast('Trainingsdaten-ZIP darf höchstens 25 MB haben.',true);
- const status=$('importStatus');status.textContent='ZIP wird geprüft. Bei Sammel-ZIPs werden alle enthaltenen Datensatzpakete importiert …';
+let datasetImportRunning=false;
+function showDatasetSelection(){
+ const files=Array.from($('datasetZip').files||[]);
+ const total=files.reduce((sum,file)=>sum+file.size,0);
+ $('datasetSelected').textContent=files.length?
+  files.length+' ZIP(s), '+(total/1000000).toFixed(2)+' MB zusammen · '+files.map(f=>f.name).join(' · ')
+  :'Noch keine Dateien ausgewählt.';
+}
+function setDatasetStatus(text,pct){
+ $('importStatus').textContent=text;
+ $('datasetProgress').value=Math.max(0,Math.min(100,pct));
+}
+function nap(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+async function loadDatasetHistory(){
  try{
-  const url=await readFileAsDataUrl(file);
-  const out=await request('/api/dataset/import',{zip_b64:String(url).split(',')[1]});
-  status.textContent='Import abgeschlossen: '+out.packages_imported+' Paket(e), '+out.knowledge_added+' neue Wissensabschnitte, '+out.examples_added+' Trainingsbeispiele. Keine Modellgewichte trainiert.';
-  loadStats();loadKnowledge();
- }catch(e){status.textContent='Import fehlgeschlagen: '+e.message;showToast(e.message,true);}
+  const out=await request('/api/dataset/history');
+  const items=(out.items||[]).slice(0,8);
+  $('datasetHistory').innerHTML=items.map(x=>'<div style="padding:6px 0;border-bottom:1px solid #333">'+
+   (x.phase==='done'?'✓ ':'✕ ')+esc(x.name)+' · '+esc(x.message||'')+
+   ' <span style="opacity:.7">('+esc(x.completed_at||'')+' UTC)</span></div>').join('')
+   ||'Noch kein abgeschlossener Import.';
+ }catch(e){$('datasetHistory').textContent='Importverlauf derzeit nicht erreichbar: '+e.message;}
+}
+async function postDatasetChunk(id,offset,blob){
+ const response=await fetch('/api/dataset/session/chunk',{
+  method:'POST',headers:{'X-Brigarde-Token':AUTH,'X-Upload-ID':id,
+   'X-Upload-Offset':String(offset),'Content-Type':'application/octet-stream'},body:blob});
+ let data;try{data=await response.json()}catch(e){throw Error('Keine gültige Serverantwort auf Datei-Teil erhalten.');}
+ if(!response.ok)throw Error(data.error||'Datei-Teil HTTP '+response.status);
+ return data;
+}
+async function uploadOneDataset(file,index,total){
+ if(!file.name.toLowerCase().endsWith('.zip'))throw Error(file.name+' ist kein ZIP.');
+ if(!file.size||file.size>100000000)throw Error(file.name+': maximal 100 MB pro ZIP.');
+ const start=await request('/api/dataset/session/start',{name:file.name,size:file.size});
+ let offset=0;
+ while(offset<file.size){
+  let tries=0,uploaded=false;
+  while(!uploaded){
+   try{
+    const blob=file.slice(offset,Math.min(offset+512000,file.size));
+    const reply=await postDatasetChunk(start.id,offset,blob);
+    offset=reply.uploaded;uploaded=true;
+   }catch(error){
+    tries++;
+    if(tries>3)throw Error('Dateiübertragung unterbrochen: '+error.message);
+    await nap(700*tries);
+    try{
+     const st=await request('/api/dataset/session/status?id='+encodeURIComponent(start.id));
+     offset=st.uploaded;
+     if(st.phase!=='uploading')throw Error('Upload nicht mehr aktiv.');
+    }catch(statusError){if(tries>=3)throw statusError;}
+   }
+  }
+  setDatasetStatus('Datei '+index+'/'+total+': '+file.name+' · '+Math.round(offset/file.size*100)+'% übertragen.',
+   offset/file.size*100);
+ }
+ await request('/api/dataset/session/finish',{id:start.id});
+ setDatasetStatus('Datei '+index+'/'+total+': übertragen – Server prüft Lizenz und importiert Datensätze …',100);
+ let st;
+ for(let polls=0;polls<360;polls++){
+  await nap(1000);
+  try{st=await request('/api/dataset/session/status?id='+encodeURIComponent(start.id));}
+  catch(e){if(polls%10===0)setDatasetStatus('Verbindung zum Importstatus unterbrochen – erneuter Abruf …',100);continue;}
+  if(st.phase==='done')return st;
+  if(st.phase==='error')throw Error(st.message||'Import fehlgeschlagen.');
+  const progress=st.packages_total?
+    ' · '+st.packages_imported+'/'+st.packages_total+' Pakete erkannt':'';
+  setDatasetStatus('Importiere '+file.name+progress+
+   ' · '+st.knowledge_added+' Wissenseinträge · '+st.examples_added+' Trainingsbeispiele.',100);
+ }
+ throw Error('Importstatus nicht rechtzeitig bestätigt. Unter „Bestätigte letzte Imports“ erneut prüfen.');
+}
+async function importDatasetZip(){
+ if(datasetImportRunning)return;
+ const files=Array.from($('datasetZip').files||[]);
+ if(!files.length)return showToast('Wähle mindestens eine ZIP-Datei aus.',true);
+ if(files.length>30)return showToast('Bitte maximal 30 ZIPs in einem Durchgang auswählen.',true);
+ const button=$('datasetImportButton'),results=$('datasetImportResults');
+ datasetImportRunning=true;button.disabled=true;results.textContent='';
+ let success=0,failed=0,notes=0,examples=0;
+ try{
+  for(let i=0;i<files.length;i++){
+   try{
+    const result=await uploadOneDataset(files[i],i+1,files.length);
+    success++;notes+=result.knowledge_added||0;examples+=result.examples_added||0;
+    results.textContent+='✓ '+files[i].name+': '+result.packages_imported+
+     ' Pakete erkannt, '+result.knowledge_added+' Wissen, '+result.examples_added+' Trainingsbeispiele.\n';
+   }catch(e){
+    failed++;results.textContent+='✕ '+files[i].name+': '+e.message+'\n';
+    showToast('Upload fehlgeschlagen: '+files[i].name,true);
+   }
+   await loadDatasetHistory();
+   await loadStats();
+  }
+  setDatasetStatus('Fertig: '+success+' erfolgreich · '+failed+' fehlgeschlagen · '+
+    notes+' neue Wissenseinträge · '+examples+' Trainingsbeispiele.',100);
+  if(!failed){showToast('Alle ZIPs wurden auf dem Server bestätigt.');$('datasetZip').value='';showDatasetSelection();}
+ }finally{datasetImportRunning=false;button.disabled=false;await loadDatasetHistory();}
 }
 async function downloadImportedExamples(){
  try{await secureDownload('/api/training/imported/download','brigarde_public_imported_examples.jsonl');}
@@ -1177,7 +1275,7 @@ async function runFile(){const path=$('filePath').value.trim();if(!path.endsWith
 document.addEventListener('click',async e=>{const btn=e.target.closest('button[data-code]');if(btn){const code=codeBlocks[btn.dataset.code];if(!code)return;if(btn.dataset.op==='copy'){try{await navigator.clipboard.writeText(code);showToast('Code kopiert');}catch(x){showToast('Kopieren nicht möglich',true)}}else{const name=prompt('Unter welchem Dateinamen im Projektordner speichern?','main.py');if(!name)return;try{await request('/api/file/save',{path:name,content:code});showToast('Datei gespeichert: '+name)}catch(x){showToast(x.message,true)}}}
  const row=e.target.closest('[data-open-file]');if(row)openFile(row.dataset.openFile);
 });
-async function init(){newChat();try{const data=await request('/api/config');settingsState=data.settings;$('modelBadge').textContent=settingsState.model+' · '+settingsState.provider;await loadChats();await loadStats();if(settingsState.provider!=='local'&&!settingsState.has_key)openSettings();}catch(e){showToast('Serverfehler: '+e.message,true)}}
+async function init(){newChat();try{const data=await request('/api/config');settingsState=data.settings;$('modelBadge').textContent=settingsState.model+' · '+settingsState.provider;await loadChats();await loadStats();await loadDatasetHistory();if(settingsState.provider!=='local'&&!settingsState.has_key)openSettings();}catch(e){showToast('Serverfehler: '+e.message,true)}}
 init();setInterval(loadStats,30000);
 </script></body></html>'''
 
