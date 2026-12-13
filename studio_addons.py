@@ -16,7 +16,13 @@ from pathlib import Path
 MAX_ZIP_BYTES = 4_000_000
 MAX_IMAGE_BYTES = 3_000_000
 MEDIA_LOCK = threading.BoundedSemaphore(1)
-ALLOWED_LICENSES = {"PSF-2.0", "CC0-1.0", "MIT", "Apache-2.0"}
+ALLOWED_LICENSES = {"PSF-2.0", "CC0-1.0", "MIT", "Apache-2.0", "BSD-3-Clause"}
+TRAINING_LICENSES = {
+    "python_docs_psf": "PSF-2.0",
+    "original_cc0": "CC0-1.0",
+    "typescript_docs_apache": "Apache-2.0",
+    "go_docs_bsd": "BSD-3-Clause",
+}
 
 
 def import_public_dataset(zip_base64, db_path, storage_dir):
@@ -41,7 +47,7 @@ def import_public_dataset(zip_base64, db_path, storage_dir):
             raise ValueError("Zu viele entpackte Daten.")
         try:
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-            if manifest.get("license") not in ("Python Software Foundation License Version 2", "PSF-2.0", "CC0-1.0"):
+            if manifest.get("license") not in (ALLOWED_LICENSES | {"Python Software Foundation License Version 2"}):
                 raise ValueError("Unzulässige Paketlizenz.")
             if manifest.get("training_not_performed") is not True:
                 raise ValueError("Paket muss klarstellen, dass kein Gewichtetraining stattfand.")
@@ -69,7 +75,7 @@ def import_public_dataset(zip_base64, db_path, storage_dir):
         if not isinstance(item, dict):
             raise ValueError("Ungültiges Trainingsbeispiel.")
         meta, messages = item.get("meta") or {}, item.get("messages") or []
-        if not isinstance(meta, dict) or meta.get("source") not in ("python_docs_psf", "original_cc0") or meta.get("license") not in ALLOWED_LICENSES:
+        if (not isinstance(meta, dict) or meta.get("source") not in TRAINING_LICENSES or meta.get("license") != TRAINING_LICENSES.get(meta.get("source"))):
             raise ValueError("Trainingsbeispiel ohne erlaubte Herkunft.")
         if not isinstance(messages, list) or len(messages) != 2 or not all(isinstance(m, dict) for m in messages):
             raise ValueError("Ungültige Trainingsnachrichten.")
