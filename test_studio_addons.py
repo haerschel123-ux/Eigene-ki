@@ -76,6 +76,70 @@ class ExtrasTests(unittest.TestCase):
                 self.assertEqual(result["knowledge_added"], 1)
                 self.assertEqual(result["examples_added"], 1)
 
+    def test_25_mb_limit_accepts_more_than_four_mb(self):
+        # The old 4 MB upload limit incorrectly rejected our public bundle.
+        raw = base64.b64decode(self.pack())
+        result = io.BytesIO()
+        with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_STORED) as archive:
+            with zipfile.ZipFile(io.BytesIO(raw)) as original:
+                for member in original.infolist():
+                    archive.writestr(member.filename, original.read(member.filename))
+            archive.writestr("padding.txt", b"X" * 4_200_000)
+        self.assertGreater(len(result.getvalue()), 4_000_000)
+        output = addon.import_public_dataset(
+            base64.b64encode(result.getvalue()).decode(), self.db, self.base / "train"
+        )
+        self.assertEqual(output["knowledge_added"], 1)
+        self.assertEqual(output["examples_added"], 1)
+        self.assertEqual(output["packages_imported"], 1)
+
+    def test_32_inner_zips_can_be_imported_from_one_outer_zip(self):
+        # Generate 32 small, valid packages with unique provenance keys.
+        master = io.BytesIO()
+        with zipfile.ZipFile(master, "w", compression=zipfile.ZIP_STORED) as bundle:
+            bundle.writestr("README_ALLE_ZIPS.md", "Metadata only; never executed.")
+            for index in range(32):
+                data = io.BytesIO()
+                ident = "public-topic-{:03d}".format(index)
+                note = {
+                    "id": ident, "title": "Public programming topic " + str(index),
+                    "content": "Public source code documentation and explanations about Python syntax and APIs.",
+                    "source_url": "https://docs.python.org/3/library/{}".format(index),
+                    "license": "PSF-2.0",
+                }
+                example = {
+                    "meta": {"id": ident, "license": "PSF-2.0",
+                             "source": "python_docs_psf"},
+                    "messages": [
+                        {"role": "user", "content": "Explain Python topic {}".format(index)},
+                        {"role": "assistant", "content": "A complete public API explanation about this topic, with examples and details."},
+                    ],
+                }
+                with zipfile.ZipFile(data, "w", compression=zipfile.ZIP_DEFLATED) as child:
+                    child.writestr("manifest.json", json.dumps({
+                        "license": "PSF-2.0", "training_not_performed": True
+                    }))
+                    child.writestr("knowledge.jsonl", json.dumps(note))
+                    child.writestr("sft_examples.jsonl", json.dumps(example))
+                bundle.writestr("Brigarde_Training_{:02d}.zip".format(index), data.getvalue())
+        encoded = base64.b64encode(master.getvalue()).decode()
+        first = addon.import_public_dataset(encoded, self.db, self.base / "train")
+        self.assertEqual(first["packages_imported"], 32)
+        self.assertEqual(first["knowledge_added"], 32)
+        self.assertEqual(first["examples_added"], 32)
+        repeated = addon.import_public_dataset(encoded, self.db, self.base / "train")
+        self.assertEqual(repeated["packages_imported"], 32)
+        self.assertEqual(repeated["knowledge_added"], 0)
+        self.assertEqual(repeated["examples_added"], 0)
+
+    def test_reject_corrupt_child_zip(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as parent:
+            parent.writestr("broken-data.zip", "not a ZIP file")
+        with self.assertRaises(ValueError):
+            addon.import_public_dataset(base64.b64encode(archive.getvalue()).decode(),
+                                        self.db, self.base / "train")
+
     def test_reject_invalid_zip(self):
         with self.assertRaises(ValueError):
             addon.import_public_dataset("not-base64", self.db, self.base)
