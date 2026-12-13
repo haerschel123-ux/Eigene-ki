@@ -1,4 +1,7 @@
 import base64
+import io
+import time
+import zipfile
 import importlib.util
 import json
 import tempfile
@@ -149,6 +152,54 @@ class PebbleTests(unittest.TestCase):
   self.assertIn("bild.png",texts)
   self.assertIn("config.json",texts)
   self.assertNotIn(image,texts)
+
+
+ def test_16_chunk_upload_and_import_receipt_over_http(self):
+  mod.RUNTIME.change({"provider":"local","model":"test-local"})
+  json.load(self.open("/api/login",{"password":mod.access_password()}))
+  manifest={"license":"PSF-2.0","training_not_performed":True}
+  note={
+   "id":"http-upload-001","title":"Python HTTP import example",
+   "content":"This is a licensed and published Python documentation note about using the standard library for HTTP communication and file imports.",
+   "source_url":"https://docs.python.org/3/library/http.html","license":"PSF-2.0"
+  }
+  example={
+   "messages":[
+    {"role":"user","content":"Explain standard HTTP operations in Python"},
+    {"role":"assistant","content":"Python standard modules support serving and requesting HTTP data using the http.server and urllib libraries."}
+   ],
+   "meta":{"id":"http-upload-001","source":"python_docs_psf","license":"PSF-2.0","public_documentation":True}
+  }
+  buf=io.BytesIO()
+  with zipfile.ZipFile(buf,"w") as archive:
+   archive.writestr("manifest.json",json.dumps(manifest))
+   archive.writestr("knowledge.jsonl",json.dumps(note))
+   archive.writestr("sft_examples.jsonl",json.dumps(example))
+  data=buf.getvalue()
+  session=json.load(self.open("/api/dataset/session/start",
+                    {"name":"verified_http_upload.zip","size":len(data)},token=True))
+  ident=session["id"]
+  offset=0
+  while offset<len(data):
+   part=data[offset:offset+180]
+   request=urllib.request.Request(
+    self.url+"/api/dataset/session/chunk",data=part,method="POST",
+    headers={"X-Brigarde-Token":mod.AUTH_TOKEN,"X-Upload-ID":ident,
+             "X-Upload-Offset":str(offset),"Content-Type":"application/octet-stream"})
+   result=json.load(self.opener.open(request,timeout=4))
+   offset=result["uploaded"]
+  json.load(self.open("/api/dataset/session/finish",{"id":ident},token=True))
+  for _ in range(120):
+   status=json.load(self.open("/api/dataset/session/status?id="+ident,token=True))
+   if status["phase"] in ("done","error"):
+    break
+   time.sleep(0.02)
+  self.assertEqual(status["phase"],"done",status)
+  self.assertEqual(status["packages_imported"],1)
+  self.assertEqual(status["knowledge_added"],1)
+  history=json.load(self.open("/api/dataset/history",token=True))
+  self.assertTrue(any(x["name"]=="verified_http_upload.zip" and x["phase"]=="done"
+                      for x in history["items"]))
 
 
 if __name__ == "__main__":
