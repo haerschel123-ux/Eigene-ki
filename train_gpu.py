@@ -20,9 +20,16 @@ def load_examples(path):
             meta = record.get("meta", {})
             source = meta.get("source")
             allowed_teacher = source == "openrouter_distillable_text" and meta.get("enforced") is True
-            allowed_docs = (source == "python_docs_psf"
-                            and meta.get("license") == "PSF-2.0"
-                            and meta.get("public_documentation") is True)
+            documented_sources = {
+                "python_docs_psf": "PSF-2.0",
+                "typescript_docs_apache": "Apache-2.0",
+                "go_docs_bsd": "BSD-3-Clause",
+            }
+            allowed_docs = (
+                source in documented_sources
+                and meta.get("license") == documented_sources[source]
+                and meta.get("public_documentation") is True
+            )
             if not (allowed_teacher or allowed_docs):
                 raise ValueError("Line {}: source not eligible for training.".format(index))
             messages = record.get("messages", [])
