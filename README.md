@@ -314,3 +314,76 @@ unbedingt HTTPS einrichten: die bisherige HTTP-Adresse ist unverschlüsselt.
 Das frühere 4-MB-Limit betraf **den Trainingsdaten-Importer** und war vom 25-MB-Chat-Anhangslimit getrennt. Es wurde jetzt in **allen drei Ebenen** auf 25 MB angehoben: JavaScript-Dateiauswahl, Python-HTTP-Anfrage (35 MB JSON inkl. Base64) und Datensatz-Parser. Eine ZIP kann ein direktes Datensatzpaket oder ein Sammelarchiv mit bis zu 64 untergeordneten Datensatz-ZIPs enthalten. Bei der 32er-Sammlung können alle Pakete mit **einem Upload** importiert werden. Unkomprimierte Daten werden zur Sicherheit separat begrenzt; ZIP-Inhalte werden nicht als ausführbare Dateien extrahiert.
 
 Der Import verarbeitet Wissen und Trainingsbeispiele, trainiert aber weiterhin **keine Modellgewichte**. Größere ZIPs können auf schwächeren Hosting-Plänen länger benötigen; bei vorgeschalteten Webservern können zusätzliche Uploadlimits gelten.
+
+
+## Version 6.0 – Trainings-Uploads mit echtem Fortschritt, Mehrfach-ZIPs und automatische Bilder
+
+### Der Upload-Fehler "Failed to fetch" wird umgangen
+
+Bis v5.9.2 wurde die komplette ZIP-Datei als eine riesige Base64-JSON-Anfrage
+an den Python-Webserver geschickt. Auf langsamen Handy- und Hosting-Verbindungen
+konnte diese Anfrage abbrechen. Version 6.0 nutzt stattdessen:
+
+- **Binäre 512-KB-Blöcke**, die der Server einzeln bestätigt.
+- **Bis zu 100 MB pro ZIP-Datei**, max. 30 ZIP-Dateien pro Auswahl.
+  Die ZIPs werden nacheinander importiert; der Speicherbedarf auf dem Server
+  wächst dadurch nicht proportional zur Zahl der ausgewählten Dateien.
+- **Sammel-ZIPs**: Die bestehende Brigarde_AI_Alle_Trainings_ZIPs.zip mit
+  32 innenliegenden ZIP-Dateien kann direkt hochgeladen werden.
+- **Echte Server-Rückmeldung**: Übertragene Bytes, erkannte Unterpakete,
+  neue Wissenseinträge und neue Trainingsbeispiele. Der Import wird in einem
+  Server-Thread erledigt, nicht innerhalb eines HTTP-Requests.
+- **Importverlauf**: Die letzten 20 erfolgreichen/fehlgeschlagenen Ergebnisse
+  liegen unter Brigarde_AI_Data/training/import_history.json und werden im
+  Bereich "Wissen & Lernen" angezeigt – auch nach dem Browser-Neuladen.
+- **Duplikatsicherheit**: Ein erneut importiertes Paket erzeugt nach dem
+  ersten erfolgreichen Import keine doppelten Wissenseinträge.
+
+Es gelten Sicherheitslimits bei der Entpackung (u. a. 110 MB für den äußeren
+Inhalt, insgesamt 150 MB dokumentierten Daten, max. 128 Unterpakete und
+100.000 Wissenseinträge bzw. Beispiele pro Sammel-Import). Das Programm
+führt keine Skripte aus hochgeladenen ZIPs aus. Der Speicherplatz deines
+PebbleHost-Tarifs bleibt eine zusätzliche Begrenzung.
+
+Upload-Anleitung: PebbleHost **Git Pull**, Server-Neustart, Browserseite
+vollständig neu laden, "Wissen & Lernen" öffnen, mehrere ZIPs auswählen
+und "ZIPs importieren" drücken. Auf **Erkannt/Import bestätigt** achten.
+Nur "übertragen" bedeutet noch nicht, dass die Daten eingelesen wurden.
+Bei "Import fehlgeschlagen" den konkreten Fehler aus der Oberfläche lesen.
+Während eines Importlaufs den PebbleHost-Server möglichst nicht neustarten.
+
+### Bilder mit automatischer Modellwahl
+
+Unter "Bilder & KI-Vision" steht das Bildmodell nun standardmäßig auf
+"Automatisch". Brigarde AI prüft über den Live-Katalog
+GET https://openrouter.ai/api/v1/images/models, ob dein aktuell eingestelltes
+Chatmodell selbst Bilder generieren kann. Falls nicht, prüft sie
+**kostenlose Bildmodelle** im aktuellen Katalog.
+
+Falls keines verfügbar ist, wird **kein bezahlter Aufruf ohne Zustimmung**
+ausgeführt: Es erscheint ein entsprechender Hinweis. Du kannst im Menü
+das Häkchen "Kostenpflichtige Bildgenerierung erlauben" setzen und den
+Aufruf zusätzlich bestätigen; die KI wählt dann ein unterstütztes
+Bildmodell im Hintergrund. Nach dem Aufruf siehst du die verwendete
+Modellkennung und, sofern der Anbieter sie liefert, die Kosten.
+
+**Einschränkung:** Das erspart dir die manuelle Wahl eines zweiten Modells
+und nutzt denselben vorhandenen OpenRouter-API-Key, ersetzt aber noch nicht
+ein echtes **lokales Bildmodell ohne OpenRouter**. Solche Modelle benötigen
+einen separaten GPU-Server und dessen Anbindung; auf PebbleHost Shared
+Hosting ist eine Bild-Modell-Inferenz/Training in dieser Größenordnung
+nicht vorgesehen. Aktuell gab es laut offizieller OpenRouter-Dokumentation
+keine kostenlos nutzbaren Image-API-Modelle; das kann sich ändern.
+
+### Sicherheit und Testbarkeit
+
+Die aktuelle Serveradresse läuft nach den Screenshots weiter unter
+unverschlüsseltem HTTP. Für Login, Trainingsdaten und Medien-Uploads
+ist **HTTPS dringend erforderlich**. Das Importprotokoll enthält
+Dateiname und Zähler, keine API-Keys.
+
+Automatische Tests:
+```bash
+python check_frontend.py
+python -m unittest -v test_pebble test_learning_pipeline test_studio_addons test_chat_attachments test_dataset_uploads
+```
