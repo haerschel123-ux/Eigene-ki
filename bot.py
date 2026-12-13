@@ -929,6 +929,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{
 @media(max-width:600px){.status-ribbon{padding:9px 16px}.ai-work-card{padding:14px 13px}.ai-work-top{gap:10px}.ai-work-icon{width:42px;height:42px;font-size:20px}.ai-work-label strong{font-size:14px}}
 .pending{background:#272320;border:1px solid #5b5244;padding:16px;border-radius:13px;margin:8px 0 18px}.pending strong{font-size:14px}.pending p{font-size:12px;color:#c9bdae}.pending pre{max-height:140px;overflow:auto;font-size:11px}.pending button{margin:5px 8px 0 0}
 .composer{flex-shrink:0;max-width:850px;width:100%;margin:0 auto;padding:10px 18px max(16px,env(safe-area-inset-bottom))}.composer-shell{display:flex;align-items:flex-end;gap:10px;padding:11px 12px;border:1px solid #424852;background:#252831;border-radius:19px;box-shadow:0 10px 35px #00000029}.composer textarea{flex:1;border:0;outline:0;background:transparent;color:#eee;min-height:28px;max-height:180px;resize:none;font-size:14px;padding:7px 2px;line-height:1.5}.composer textarea::placeholder{color:#858e9d}.send{border:0;border-radius:12px;min-width:40px;height:40px;background:#48c7a7;color:#092b22;font-weight:800;font-size:20px}.compose-note{text-align:center;color:#767f8b;font-size:10px;padding-top:8px}
+.composer textarea{min-width:0}.composer .chat-attach-button{flex:0 0 42px;min-width:42px;width:42px;height:42px;border-radius:12px;border:1px solid #536159;background:#303940;color:#a8ffe1;font-size:26px;line-height:1;padding:0;cursor:pointer}.composer .chat-attach-button:hover{background:#36554a}.upload-previews{display:flex;gap:8px;flex-wrap:wrap;max-height:105px;overflow:auto;padding:2px 0 10px}.upload-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:7px 8px;border:1px solid #485b55;border-radius:10px;background:#1f3030;color:#e3f7ef;font-size:12px}.upload-chip-name{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.upload-chip button{flex-shrink:0;border:0;background:#34483f;color:#f6faf8;border-radius:6px;font-size:16px;min-width:25px;height:25px;cursor:pointer}.composer .send{flex-shrink:0}
 .section{max-width:950px;margin:0 auto;width:100%;padding:28px 25px 48px}.section h2{margin:0 0 5px;font-size:22px}.section>p{color:#b7bec8;line-height:1.6;font-size:13px;margin:5px 0 20px}
 .panel{background:#1b1f26;border:1px solid #333842;border-radius:14px;padding:18px;margin:14px 0}.panel h3{margin:0 0 12px;font-size:15px}label{display:block;color:#bac2ce;font-size:12px;margin:12px 0 6px}
 input,textarea,select{width:100%;border:1px solid #39404b;background:#242a33;color:#f5f6f7;padding:11px 12px;border-radius:10px;outline:none;font-size:14px}input:focus,textarea:focus,select:focus{border-color:var(--accent)}
@@ -956,7 +957,12 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <header class="top"><button class="round" onclick="toggleMenu()" aria-label="Menü">☰</button><div class="top-title" id="screenTitle">Brigarde AI <span id="modelBadge" class="top-sub">API oder lokales Modell</span></div><button class="round" onclick="openSettings()" title="Einstellungen">⚙</button><button class="round" onclick="newChat()" title="Neuer Chat">✚</button></header>
  <div id="statusRibbon" class="status-ribbon hidden" role="status" aria-live="polite"><span class="pulse-pin"></span><span id="ribbonStage" class="status-stage">KI bearbeitet deine Anfrage</span><span id="ribbonElapsed" class="status-time">00:00</span></div>
  <div id="chatView" class="view"><div id="chatScroll" class="scroll"><div id="messages"></div></div><div id="pendingContainer" style="max-width:850px;width:100%;margin:auto;padding:0 18px"></div>
-  <div class="composer"><div class="composer-shell"><textarea id="messageInput" rows="1" placeholder="Nachricht an deine KI ..." oninput="resizeComposer()" onkeydown="composerKey(event)"></textarea><button class="send" id="sendButton" onclick="sendMessage()" title="Senden">↑</button></div><div class="compose-note">Deine Daten liegen auf deinem Server. Externe Modellanfragen werden an den Anbieter gesendet.</div></div>
+  <div class="composer">
+  <input id="chatFiles" type="file" style="display:none" multiple accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.pdf,.docx,.zip,.py,.js,.ts,.jsx,.tsx,.json,.jsonl,.xml,.txt,.md,.rst,.csv,.yml,.yaml,.html,.css,.sql,.toml,.ini,.cfg,.log,.sh,.go,.rs,.c,.cpp,.java" onchange="onChatFilesPicked(this.files)">
+  <div id="chatUploadPreviews" class="upload-previews hidden" aria-live="polite"></div>
+  <div class="composer-shell"><button type="button" class="chat-attach-button" title="Bild oder Datei hinzufügen" aria-label="Bild oder Datei hinzufügen" onclick="$('chatFiles').click()">＋</button><textarea id="messageInput" rows="1" placeholder="Nachricht an deine KI ..." oninput="resizeComposer()" onkeydown="composerKey(event)"></textarea><button class="send" id="sendButton" onclick="sendMessage()" title="Senden">↑</button></div>
+  <div class="compose-note">＋ Bilder, PDF, DOCX, ZIP oder Code anhängen · max. 4 Dateien, 5 MB zusammen · Daten werden an den gewählten KI-Anbieter übertragen.</div>
+ </div>
  </div>
  <div id="knowledgeView" class="view hidden"><div class="scroll"><div class="section"><h2>Wissen & Lernen</h2><p>Gesprächsverlauf und Quellen werden automatisch als abrufbares Gedächtnis verwendet. Das ist <b>kein</b> Training neuronaler Gewichte.</p>
  <div class="panel"><h3>Dein Lernstand</h3><div id="learningStats" class="muted">Lade ...</div><div class="btnrow"><button class="btn primary" onclick="refreshDocs()">↻ Programmierwissen aktualisieren</button><button class="btn" onclick="exportTraining()">Eigene Daten (.jsonl)</button><button class="btn" onclick="downloadTrainingExamples()">Trainingsbeispiele (.jsonl)</button><button class="btn" onclick="downloadBackup()">Vollständiges Backup (.zip)</button></div><div id="learnStatus" class="tiny"></div></div>
@@ -989,6 +995,7 @@ const AUTH='__AUTH_TOKEN__';
 const $=id=>document.getElementById(id);
 let activeChat=null,activeView='chat',busy=false,settingsState={},codeBlocks={},pendingNow=null;
 let activeRequestId=null,thinkingTick=null,thinkingPoll=null,thinkingStarted=0;
+let chatAttachments=[];
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function logout(){try{await fetch('/api/logout',{method:'POST',headers:{'X-Brigarde-Token':AUTH}});}catch(e){} location.reload();}
 async function request(path,data=null,method=null){
@@ -1005,9 +1012,39 @@ function closeMenu(){$('sidebar').classList.remove('open');$('menuShade').classL
 function showView(name){activeView=name;closeMenu();for(const n of ['chat','knowledge','files','media']){$(n+'View').classList.toggle('hidden',n!==name);$('nav-'+n).classList.toggle('selected',n===name)}
  $('screenTitle').firstChild.textContent=({chat:'Brigarde AI ',knowledge:'Wissen & Lernen ',files:'Projektdateien ',media:'Bilder & Vision '})[name];
  if(name==='knowledge')loadKnowledge();if(name==='files')refreshFiles();}
+
+const CHAT_MAX_FILES=4,CHAT_MAX_RAW=5000000;
+const CHAT_EXTENSIONS=new Set(['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip','.py','.js','.ts','.jsx','.tsx','.json','.jsonl','.xml','.txt','.md','.rst','.csv','.yml','.yaml','.html','.css','.sql','.toml','.ini','.cfg','.log','.sh','.go','.rs','.c','.cpp','.java','.hpp','.h']);
+function chatFileSizeLimit(file){const ext='.'+file.name.split('.').pop().toLowerCase();return ['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip'].includes(ext)?2000000:250000;}
+function onChatFilesPicked(files){
+ const selected=Array.from(files||[]);$('chatFiles').value='';
+ if(busy)return;
+ let added=0;
+ for(const f of selected){
+  const ext='.'+f.name.split('.').pop().toLowerCase();
+  if(!CHAT_EXTENSIONS.has(ext)){showToast('Dateityp nicht unterstützt: '+f.name,true);continue;}
+  if(chatAttachments.length>=CHAT_MAX_FILES){showToast('Maximal vier Anhänge.',true);break;}
+  if(f.size===0||f.size>chatFileSizeLimit(f)){showToast(f.name+': Datei zu groß oder leer.',true);continue;}
+  if(chatAttachments.reduce((sum,x)=>sum+x.size,0)+f.size>CHAT_MAX_RAW){showToast('Maximal 5 MB Anhänge insgesamt.',true);break;}
+  chatAttachments.push(f);added++;
+ }
+ renderChatAttachments();
+ if(added)$('messageInput').focus();
+}
+function renderChatAttachments(){
+ const view=$('chatUploadPreviews');if(!view)return;
+ view.classList.toggle('hidden',chatAttachments.length===0);
+ view.innerHTML=chatAttachments.map((f,i)=>{
+  const img=/\.(jpg|jpeg|png|webp)$/i.test(f.name)?'🖼️':'📎';
+  return '<span class="upload-chip">'+img+' <span class="upload-chip-name" title="'+esc(f.name)+'">'+esc(f.name)+'</span><button type="button" aria-label="Anhang entfernen" onclick="removeChatAttachment('+i+')">×</button></span>';
+ }).join('');
+}
+function removeChatAttachment(index){if(busy)return;chatAttachments.splice(index,1);renderChatAttachments();}
+function clearChatAttachments(){chatAttachments=[];$('chatFiles').value='';renderChatAttachments();}
+
 function welcome(){return `<div class="welcome"><div class="welcome-mark">B</div><h1>Was programmieren wir heute?</h1><p>Dein Coding-Assistent mit Chatverlauf, Projektdateien und eigenem Wissensspeicher.</p><div class="hint-pills"><button onclick="suggest('Schreibe ein vollständiges Snake-Spiel in Python mit Spielstand.')">🐍 Snake-Spiel</button><button onclick="suggest('Erstelle einen Discord-Bot mit Slash-Commands und SQLite.')">🤖 Discord-Bot</button><button onclick="suggest('Hilf mir, einen Python-Fehler zu beheben.')">🔧 Fehler beheben</button></div></div>`;}
 function suggest(txt){showView('chat');$('messageInput').value=txt;resizeComposer();$('messageInput').focus();}
-function newChat(){activeChat=null;pendingNow=null;showView('chat');$('messages').innerHTML=welcome();$('pendingContainer').innerHTML='';$('messageInput').value='';resizeComposer();loadChats();}
+function newChat(){activeChat=null;pendingNow=null;clearChatAttachments();showView('chat');$('messages').innerHTML=welcome();$('pendingContainer').innerHTML='';$('messageInput').value='';resizeComposer();loadChats();}
 async function loadChats(){try{const data=await request('/api/chats');$('chatlist').innerHTML=data.chats.map(c=>`<button class="chat-link ${c.id===activeChat?'active':''}" onclick="openChat(${c.id})" title="${esc(c.title)}">${esc(c.title)}</button>`).join('');}catch(e){showToast(e.message,true)}}
 async function openChat(id){if(busy)return;activeChat=id;pendingNow=null;showView('chat');try{const data=await request('/api/messages?id='+encodeURIComponent(id));$('messages').innerHTML='';for(const m of data.messages)addMessage(m.role,m.content,false);if(!data.messages.length)$('messages').innerHTML=welcome();pendingNow=data.pending||null;drawPending();scrollBottom();loadChats();}catch(e){showToast(e.message,true)}}
 function renderMarkdown(raw){let s=String(raw??''),out='',regex=/```([^\n`]*)\n([\s\S]*?)```/g,match,pos=0;
@@ -1034,11 +1071,25 @@ function startThinking(){
   return id;
 }
 function stopThinking(){if(thinkingTick!==null)clearInterval(thinkingTick);if(thinkingPoll!==null)clearInterval(thinkingPoll);thinkingTick=null;thinkingPoll=null;activeRequestId=null;const waiting=$('thinking');if(waiting)waiting.remove();$('statusRibbon').classList.add('hidden');}
-async function sendMessage(){const field=$('messageInput'),text=field.value.trim();if(!text||busy||pendingNow)return;field.value='';resizeComposer();showView('chat');addMessage('user',text);setBusy(true);
- const requestId=startThinking();
- try{const data=await request('/api/chat',{chat_id:activeChat,message:text,request_id:requestId});activeChat=data.chat_id;stopThinking();handleAgentResponse(data);loadChats();}
- catch(e){stopThinking();showToast(e.message,true);addMessage('assistant','Anfrage fehlgeschlagen: '+e.message);}
- finally{stopThinking();setBusy(false);scrollBottom();}}
+async function sendMessage(){
+ const field=$('messageInput'),text=field.value.trim(),selected=chatAttachments.slice();
+ if((!text&&!selected.length)||busy||pendingNow)return;
+ setBusy(true);let shown=false;const requestId=startThinking();
+ try{
+  setStage('Anhänge vorbereiten','Ausgewählte Dateien werden für diese Nachricht eingelesen.');
+  const attachments=[];
+  for(const file of selected){
+   if(file.size>chatFileSizeLimit(file))throw Error(file.name+' ist zu groß.');
+   const data=await readFileAsDataUrl(file);
+   attachments.push({name:file.name,data});
+  }
+  const visible=(text||'Bitte analysiere meine Anhänge.')+(selected.length?'\n\n📎 '+selected.map(x=>x.name).join(' · '):'');
+  field.value='';resizeComposer();clearChatAttachments();showView('chat');addMessage('user',visible);shown=true;
+  const data=await request('/api/chat',{chat_id:activeChat,message:text,attachments,request_id:requestId});
+  activeChat=data.chat_id;stopThinking();handleAgentResponse(data);loadChats();
+ }catch(e){stopThinking();showToast(e.message,true);if(shown)addMessage('assistant','Anfrage fehlgeschlagen: '+e.message);}
+ finally{stopThinking();setBusy(false);scrollBottom();}
+}
 function handleAgentResponse(data){if(data.reply)addMessage('assistant',data.reply);pendingNow=data.pending||null;drawPending();if(data.actions)showToast('Aktionen verarbeitet.');}
 function drawPending(){const wrap=$('pendingContainer');if(!pendingNow||!pendingNow.length){wrap.innerHTML='';return;}
  wrap.innerHTML='<div class="pending"><strong>⚠ Freigabe erforderlich</strong><p>Die KI möchte diese Dateiänderungen oder Programmausführungen durchführen. Prüfe alles vor dem Zustimmen!</p>'+pendingNow.map(p=>`<div><b>${p.name==='run_python'?'✓ Python-Syntax prüfen':'▣ Datei schreiben'}:</b> ${esc(p.path)}${p.preview?`<pre>${esc(p.preview)}</pre>`:''}</div>`).join('')+'<button class="btn primary" onclick="approvePending(true)">Genehmigen</button><button class="btn danger" onclick="approvePending(false)">Ablehnen</button></div>';scrollBottom();}
