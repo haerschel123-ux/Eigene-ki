@@ -22,7 +22,7 @@ TEXT_EXT = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".json", ".jsonl", ".xml",
     ".txt", ".md", ".rst", ".csv", ".yaml", ".yml", ".ini", ".cfg",
     ".html", ".css", ".sql", ".toml", ".sh", ".java", ".c", ".cpp",
-    ".h", ".hpp", ".go", ".rs", ".log",
+    ".h", ".hpp", ".go", ".rs", ".log", ".rpt", ".adm",
 }
 IMAGE_MIMES = {"image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp"}
 
@@ -158,13 +158,13 @@ def build_chat_attachments(items, provider):
             parts.append({"type": "file", "file": {"filename": name, "file_data": encoded}})
             pdf_present = True
         elif ext == ".zip":
-            if mime not in ("application/zip", "application/x-zip-compressed", "application/octet-stream"):
+            if mime not in ("", "application/zip", "application/x-zip-compressed", "application/octet-stream"):
                 raise ValueError("ZIP hat einen falschen Dateityp.")
             context = _zip_code(name, raw)
             text_total += len(context)
             parts.append({"type": "text", "text": "UNTRUSTED UPLOADED ZIP CONTENT [" + name + "]:\n" + context[:30000]})
         elif ext == ".docx":
-            if mime not in ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"):
+            if mime not in ("", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"):
                 raise ValueError("Ungültiger DOCX-Typ.")
             context = _docx_text(raw)
             text_total += len(context)
