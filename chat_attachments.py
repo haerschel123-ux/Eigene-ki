@@ -131,19 +131,46 @@ def _docx_text(data):
         raise ValueError("Ungültige DOCX-Datei.") from None
 
 
+def _excerpt_for_model(content, budget, prefer_tail=False):
+    """Allow larger file uploads without overflowing the language-model context.
+
+    Large files are sampled transparently: first + last segments, marked
+    with the amount omitted. Uploading never executes code or archives.
+    """
+    if len(content) <= budget:
+        return content
+    marker_space = 110
+    remaining = max(300, budget - marker_space)
+    head_len = remaining // 4 if prefer_tail else remaining * 2 // 3
+    tail_len = remaining - head_len
+    omitted = len(content) - head_len - tail_len
+    return (content[:head_len] + "\n\n[… {} Zeichen aus der Dateimitte ausgelassen …]\n\n".format(omitted)
+            + content[-tail_len:])
+
+
 def build_chat_attachments(items, provider):
     """Return (multimodal content parts, public names, is_pdf)."""
     if not isinstance(items, list) or len(items) > MAX_FILES:
         raise ValueError("Maximal zehn Anhänge pro Nachricht.")
     parts, names, raw_total, text_total, pdf_present = [], [], 0, 0, False
+    per_file_budget = min(30000, max(3500, MAX_TEXT_CHARS // max(1, len(items)) - 200))
     for value in items:
         name, mime, raw, encoded = _decode_attachment(value)
         ext = PurePath(name).suffix.casefold()
         raw_total += len(raw)
         if raw_total > MAX_RAW_TOTAL:
             raise ValueError("Anhänge sind zusammen zu groß (maximal 25 MB).")
-        if mime in IMAGE_MIMES:
+        if mime in IMAGE_MIMES or (mime == "" and ext in (".png", ".jpg", ".jpeg", ".webp")):
             if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+                raise ValueError("Bilddateiendung stimmt nicht.")
+            if mime == "":
+                mime = "image/png" if ext == ".png" else "image/webp" if ext == ".webp" else "image/jpeg"
+                encoded = "data:" + mime + ";base64," + encoded.split(",", 1)[1]
+            if ext == ".png" and mime != "image/png":
+                raise ValueError("Bilddateiendung stimmt nicht.")
+            if ext == ".webp" and mime != "image/webp":
+                raise ValueError("Bilddateiendung stimmt nicht.")
+            if ext in (".jpg", ".jpeg") and mime != "image/jpeg":
                 raise ValueError("Bilddateiendung stimmt nicht.")
             if len(raw) > MAX_ONE_IMAGE:
                 raise ValueError("Bilder dürfen maximal 8 MB groß sein.")
@@ -165,21 +192,21 @@ def build_chat_attachments(items, provider):
         elif ext == ".zip":
             if mime not in ("", "application/zip", "application/x-zip-compressed", "application/octet-stream"):
                 raise ValueError("ZIP hat einen falschen Dateityp.")
-            context = _zip_code(name, raw)
+            context = _excerpt_for_model(_zip_code(name, raw), per_file_budget)
             text_total += len(context)
-            parts.append({"type": "text", "text": "UNTRUSTED UPLOADED ZIP CONTENT [" + name + "]:\n" + context[:30000]})
+            parts.append({"type": "text", "text": "UNTRUSTED UPLOADED ZIP CONTENT [" + name + "]:\n" + context})
         elif ext == ".docx":
             if mime not in ("", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"):
                 raise ValueError("Ungültiger DOCX-Typ.")
-            context = _docx_text(raw)
+            context = _excerpt_for_model(_docx_text(raw), per_file_budget)
             text_total += len(context)
-            parts.append({"type": "text", "text": "UNTRUSTED UPLOADED DOCUMENT [" + name + "]:\n" + context[:30000]})
+            parts.append({"type": "text", "text": "UNTRUSTED UPLOADED DOCUMENT [" + name + "]:\n" + context})
         elif ext in TEXT_EXT:
             if mime.startswith("image/") or mime == "application/pdf":
                 raise ValueError("Dateiformat nicht unterstützt.")
-            context = _as_text(name, raw)
+            context = _excerpt_for_model(_as_text(name, raw), per_file_budget, ext in (".log", ".rpt", ".adm"))
             text_total += len(context)
-            parts.append({"type": "text", "text": "UNTRUSTED UPLOADED FILE [" + name + "]:\n" + context[:30000]})
+            parts.append({"type": "text", "text": "UNTRUSTED UPLOADED FILE [" + name + "]:\n" + context})
         else:
             raise ValueError("Nicht unterstützt: " + ext + ". Erlaubt: Bilder, PDF, DOCX, ZIP und Text/Code.")
         if text_total > MAX_TEXT_CHARS:
