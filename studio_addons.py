@@ -13,9 +13,18 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-MAX_ZIP_BYTES = 4_000_000
+MAX_ZIP_BYTES = 25_000_000
+MAX_ZIP_BASE64_CHARS = 34_000_000
 MAX_IMAGE_BYTES = 3_000_000
+MAX_BUNDLE_PACKAGES = 64
+MAX_OUTER_ENTRIES = 256
+MAX_OUTER_UNPACKED_BYTES = 27_000_000
+MAX_SINGLE_PACK_UNPACKED_BYTES = 8_000_000
+MAX_TOTAL_DATA_UNPACKED_BYTES = 40_000_000
+MAX_DATASET_NOTES = 40_000
+MAX_DATASET_EXAMPLES = 30_000
 MEDIA_LOCK = threading.BoundedSemaphore(1)
+DATASET_IMPORT_LOCK = threading.RLock()
 ALLOWED_LICENSES = {"PSF-2.0", "CC0-1.0", "MIT", "Apache-2.0", "BSD-3-Clause"}
 TRAINING_LICENSES = {
     "python_docs_psf": "PSF-2.0",
@@ -25,38 +34,37 @@ TRAINING_LICENSES = {
 }
 
 
-def import_public_dataset(zip_base64, db_path, storage_dir):
-    """Import only JSONL data; never extract or run code from the archive."""
-    if not isinstance(zip_base64, str) or not zip_base64 or len(zip_base64) > 5_500_000:
-        raise ValueError("ZIP fehlt oder ist zu groß (maximal 4 MB).")
+def _parse_licensed_package(archive):
+    """Validate all JSONL and licensing before writing one package to disk."""
+    required = ("manifest.json", "knowledge.jsonl", "sft_examples.jsonl")
+    files = {item.filename: item for item in archive.infolist()}
+    if len(files) > 160 or any(key not in files for key in required):
+        raise ValueError("ZIP benötigt manifest.json, knowledge.jsonl und sft_examples.jsonl.")
+    if any(files[key].file_size > 5_000_000 for key in required):
+        raise ValueError("Ein Datensatz ist zu groß entpackt.")
+    size = sum(files[key].file_size for key in required)
+    if size > MAX_SINGLE_PACK_UNPACKED_BYTES:
+        raise ValueError("Zu viele entpackte Daten im Einzelpaket.")
     try:
-        raw = base64.b64decode(zip_base64, validate=True)
-        if len(raw) > MAX_ZIP_BYTES:
-            raise ValueError("ZIP darf maximal 4 MB groß sein.")
-        archive = zipfile.ZipFile(io.BytesIO(raw))
-    except (ValueError, binascii.Error, zipfile.BadZipFile):
-        raise ValueError("Ungültige ZIP-Datei.") from None
-    with archive:
-        members = {item.filename: item for item in archive.infolist()}
-        required = ("manifest.json", "knowledge.jsonl", "sft_examples.jsonl")
-        if any(name not in members for name in required):
-            raise ValueError("ZIP benötigt manifest.json, knowledge.jsonl und sft_examples.jsonl.")
-        if any(members[name].file_size > 5_000_000 for name in required):
-            raise ValueError("Eine Datei im ZIP ist zu groß.")
-        if sum(members[name].file_size for name in required) > 8_000_000:
-            raise ValueError("Zu viele entpackte Daten.")
-        try:
-            manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-            if manifest.get("license") not in (ALLOWED_LICENSES | {"Python Software Foundation License Version 2"}):
-                raise ValueError("Unzulässige Paketlizenz.")
-            if manifest.get("training_not_performed") is not True:
-                raise ValueError("Paket muss klarstellen, dass kein Gewichtetraining stattfand.")
-            notes = [json.loads(row) for row in archive.read("knowledge.jsonl").decode("utf-8").splitlines() if row.strip()]
-            examples = [json.loads(row) for row in archive.read("sft_examples.jsonl").decode("utf-8").splitlines() if row.strip()]
-        except (json.JSONDecodeError, UnicodeError):
-            raise ValueError("Ungültige JSON/JSONL-Daten.") from None
+        manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError("Ungültiges Manifest.")
+        if manifest.get("license") not in (ALLOWED_LICENSES | {"Python Software Foundation License Version 2"}):
+            raise ValueError("Unzulässige Paketlizenz.")
+        if manifest.get("training_not_performed") is not True:
+            raise ValueError("Der Datensatz muss fehlendes Modelltraining ausdrücklich kennzeichnen.")
+        notes = [
+            json.loads(line) for line in archive.read("knowledge.jsonl").decode("utf-8").splitlines()
+            if line.strip()
+        ]
+        examples = [
+            json.loads(line) for line in archive.read("sft_examples.jsonl").decode("utf-8").splitlines()
+            if line.strip()
+        ]
+    except (UnicodeError, json.JSONDecodeError):
+        raise ValueError("Ungültige JSON/JSONL-Daten.") from None
     if len(notes) > 2000 or len(examples) > 1000:
-        raise ValueError("Importlimit überschritten.")
+        raise ValueError("Ein Einzelpaket überschreitet das Limit von 2000 Wissens-/1000 Trainingsbeispielen.")
     knowledge = []
     for item in notes:
         if not isinstance(item, dict) or item.get("license") not in ALLOWED_LICENSES:
@@ -69,51 +77,140 @@ def import_public_dataset(zip_base64, db_path, storage_dir):
         url = item.get("source_url", "")
         if not isinstance(url, str) or not url.startswith("https://") or len(url) > 400:
             raise ValueError("Ein Wissenseintrag enthält keine HTTPS-Quelle.")
-        knowledge.append((title, content, "imported:" + item["license"], url.split("#")[0] + "#brigarde-" + identifier))
+        knowledge.append((title, content, "imported:" + item["license"],
+                          url.split("#")[0] + "#brigarde-" + identifier))
     eligible = []
     for item in examples:
         if not isinstance(item, dict):
             raise ValueError("Ungültiges Trainingsbeispiel.")
         meta, messages = item.get("meta") or {}, item.get("messages") or []
-        if (not isinstance(meta, dict) or meta.get("source") not in TRAINING_LICENSES or meta.get("license") != TRAINING_LICENSES.get(meta.get("source"))):
+        if (not isinstance(meta, dict) or meta.get("source") not in TRAINING_LICENSES
+                or meta.get("license") != TRAINING_LICENSES.get(meta.get("source"))):
             raise ValueError("Trainingsbeispiel ohne erlaubte Herkunft.")
-        if not isinstance(messages, list) or len(messages) != 2 or not all(isinstance(m, dict) for m in messages):
+        if (not isinstance(messages, list) or len(messages) != 2
+                or not all(isinstance(m, dict) for m in messages)):
             raise ValueError("Ungültige Trainingsnachrichten.")
         if messages[0].get("role") != "user" or messages[1].get("role") != "assistant":
             raise ValueError("Trainingsnachrichten müssen Benutzer und Assistent enthalten.")
         if not all(isinstance(m.get("content"), str) and 10 <= len(m["content"]) <= 6000 for m in messages):
             raise ValueError("Trainingsbeispiel ist zu groß oder ungültig.")
+        if not isinstance(meta.get("id"), str) or not meta["id"].strip():
+            raise ValueError("Trainingsbeispiel ohne eindeutige ID.")
         eligible.append(item)
+    return knowledge, eligible, size
 
-    inserted = 0
-    with sqlite3.connect(str(db_path), timeout=20) as con:
-        for record in knowledge:
-            row = con.execute(
-                "INSERT OR IGNORE INTO knowledge(title,content,source,source_url,updated_at) VALUES(?,?,?,?,datetime('now'))", record
-            )
-            inserted += max(0, row.rowcount)
-        con.commit()
-    folder = Path(storage_dir)
-    folder.mkdir(parents=True, exist_ok=True)
-    file = folder / "imported_examples.jsonl"
-    seen = set()
-    if file.exists():
-        with file.open(encoding="utf-8") as existing:
-            for line in existing:
-                try:
-                    seen.add(str(json.loads(line).get("meta", {}).get("id")))
-                except ValueError:
-                    pass
-    added = 0
-    with file.open("a", encoding="utf-8") as target:
-        for item in eligible:
-            unique_id = str(item["meta"].get("id", ""))
-            if not unique_id or unique_id in seen:
-                continue
-            seen.add(unique_id)
-            target.write(json.dumps(item, ensure_ascii=False) + "\n")
-            added += 1
-    return {"knowledge_added": inserted, "examples_added": added, "training_weights_updated": False}
+
+def import_public_dataset(zip_base64, db_path, storage_dir):
+    """Import one licensed ZIP or the official ZIP-of-ZIPs bundle safely.
+
+    Maximum compressed upload: 25 MB. No extraction to disk and no
+    execution of untrusted archive contents. Imported knowledge is searchable,
+    but NO neural network weights are trained by an upload.
+    """
+    if not isinstance(zip_base64, str) or not zip_base64:
+        raise ValueError("Bitte eine Datensatz-ZIP-Datei auswählen.")
+    if len(zip_base64) > MAX_ZIP_BASE64_CHARS:
+        raise ValueError("Datensatz-ZIP ist zu groß (maximal 25 MB).")
+    try:
+        raw = base64.b64decode(zip_base64, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("Ungültige ZIP-Datei.") from None
+    if len(raw) > MAX_ZIP_BYTES:
+        raise ValueError("Datensatz-ZIP darf maximal 25 MB groß sein.")
+    try:
+        outer = zipfile.ZipFile(io.BytesIO(raw))
+    except (ValueError, zipfile.BadZipFile, OverflowError):
+        raise ValueError("Ungültige ZIP-Datei.") from None
+
+    with DATASET_IMPORT_LOCK, outer:
+        entries = outer.infolist()
+        if len(entries) > MAX_OUTER_ENTRIES:
+            raise ValueError("ZIP enthält zu viele Einträge.")
+        if sum(item.file_size for item in entries) > MAX_OUTER_UNPACKED_BYTES:
+            raise ValueError("Das äußere ZIP ist entpackt zu groß.")
+        required = {"manifest.json", "knowledge.jsonl", "sft_examples.jsonl"}
+        names = {item.filename for item in entries}
+        is_single = required.issubset(names)
+        children = [] if is_single else [
+            item for item in entries
+            if not item.is_dir() and item.filename.lower().endswith(".zip")
+        ]
+        if not is_single and not children:
+            raise ValueError("ZIP enthält weder einen Datensatz noch einzelne Datensatz-ZIPs.")
+        if len(children) > MAX_BUNDLE_PACKAGES:
+            raise ValueError("Sammel-ZIP enthält zu viele Unterpakete (maximal 64).")
+        if any(item.file_size > 4_000_000 for item in children):
+            raise ValueError("Ein Unterpaket ist größer als 4 MB.")
+        total_unpacked = 0
+        total_notes = 0
+        total_examples = 0
+        imported_packages = 0
+        knowledge_added = 0
+        examples_added = 0
+
+        storage = Path(storage_dir)
+        storage.mkdir(parents=True, exist_ok=True)
+        target_file = storage / "imported_examples.jsonl"
+        seen = set()
+        if target_file.exists():
+            with target_file.open("r", encoding="utf-8") as existing:
+                for line in existing:
+                    try:
+                        meta = json.loads(line).get("meta") or {}
+                        ident = meta.get("id")
+                        if isinstance(ident, str):
+                            seen.add(ident)
+                    except (ValueError, AttributeError):
+                        continue
+
+        def apply_package(archive):
+            nonlocal total_unpacked, total_notes, total_examples
+            nonlocal imported_packages, knowledge_added, examples_added
+            knowledge, examples, uncompressed = _parse_licensed_package(archive)
+            total_unpacked += uncompressed
+            total_notes += len(knowledge)
+            total_examples += len(examples)
+            if (total_unpacked > MAX_TOTAL_DATA_UNPACKED_BYTES
+                    or total_notes > MAX_DATASET_NOTES
+                    or total_examples > MAX_DATASET_EXAMPLES):
+                raise ValueError("Sammel-ZIP überschreitet die Gesamtlimits.")
+            # Each package is imported transactionally; repeating the upload
+            # after an interruption safely skips already imported records.
+            with sqlite3.connect(str(db_path), timeout=30) as conn:
+                for record in knowledge:
+                    cursor = conn.execute(
+                        "INSERT OR IGNORE INTO knowledge"
+                        "(title,content,source,source_url,updated_at) "
+                        "VALUES(?,?,?,?,datetime('now'))", record
+                    )
+                    knowledge_added += max(0, cursor.rowcount)
+            with target_file.open("a", encoding="utf-8") as stream:
+                for item in examples:
+                    ident = item["meta"]["id"]
+                    if ident in seen:
+                        continue
+                    seen.add(ident)
+                    stream.write(json.dumps(item, ensure_ascii=False) + "\n")
+                    examples_added += 1
+            imported_packages += 1
+
+        try:
+            if is_single:
+                apply_package(outer)
+            else:
+                for member in children:
+                    # Nested ZIP compressed size is never trusted as an
+                    # uncompressed budget. Outer file_size is checked above.
+                    with zipfile.ZipFile(io.BytesIO(outer.read(member))) as inner:
+                        apply_package(inner)
+        except (zipfile.BadZipFile, EOFError, RuntimeError):
+            raise ValueError("Ein Unterpaket im Sammel-ZIP ist ungültig.") from None
+        return {
+            "knowledge_added": knowledge_added,
+            "examples_added": examples_added,
+            "packages_imported": imported_packages,
+            "training_weights_updated": False,
+        }
 
 
 def validate_image(data_url):
