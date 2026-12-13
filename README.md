@@ -271,7 +271,7 @@ Für Brigarde AI steht in der ChatGPT-Unterhaltung eine Download-Sammlung mit **
 
 **18.251 Wissenseinträge und 12.051 automatisch abgeleitete Frage-Antwort-Beispiele**. Die Beispiele sind nicht unabhängig qualitätsgeprüft, und die Anzahl allein garantiert keine guten Modellantworten.
 
-**Import:** Sammelarchiv auf Handy/PC **entpacken**. Dann in deiner KI unter Wissen & Lernen → Datensatz-ZIP importieren jedes einzelne kleine ZIP auswählen und importieren. Ein einzelnes Import-ZIP ist deutlich kleiner als 4 MB. Die Importfunktion prüft jetzt die Quellen-Lizenzen PSF-2.0, Apache-2.0, BSD-3-Clause, CC0 und MIT. Lizenz und Herkunft sind in jedem Datensatz enthalten. Der ZIP-Importer führt keine Programme aus.
+**Import ab v5.9.2:** Das vollständige **Brigarde_AI_Alle_Trainings_ZIPs.zip** (ca. 4,5 MB) direkt auswählen und importieren, **ohne es vorher zu entpacken**. Die KI verarbeitet die 32 enthaltenen Datensatz-ZIPs automatisch. Alternativ ist weiterhin der Einzelimport möglich. Maximale Uploadgröße pro ZIP: **25 MB**. Die Importfunktion prüft jetzt die Quellen-Lizenzen PSF-2.0, Apache-2.0, BSD-3-Clause, CC0 und MIT. Lizenz und Herkunft sind in jedem Datensatz enthalten. Der ZIP-Importer führt keine Programme aus.
 
 Die Datei **Brigarde_AI_12051_SFT_Trainingsbeispiele.zip** enthält zusätzlich alle SFT-Beispiele als eine gemeinsame JSONL-Datei (nach Entpacken). Sie ist **für einen separaten GPU-Trainingsrechner**, nicht für den ZIP-Importer der Weboberfläche.
 
@@ -308,3 +308,9 @@ Im Chat hochgeladene Anhänge werden nicht als Binärdateien auf dem
 PebbleHost-Server gespeichert; im Chatverlauf bleiben nur die Dateinamen.
 ZIP-Inhalte werden niemals ausgeführt. Vor dem Hochladen sensibler Dateien
 unbedingt HTTPS einrichten: die bisherige HTTP-Adresse ist unverschlüsselt.
+
+## v5.9.2 – Trainingsdaten-Import auf 25 MB korrigiert
+
+Das frühere 4-MB-Limit betraf **den Trainingsdaten-Importer** und war vom 25-MB-Chat-Anhangslimit getrennt. Es wurde jetzt in **allen drei Ebenen** auf 25 MB angehoben: JavaScript-Dateiauswahl, Python-HTTP-Anfrage (35 MB JSON inkl. Base64) und Datensatz-Parser. Eine ZIP kann ein direktes Datensatzpaket oder ein Sammelarchiv mit bis zu 64 untergeordneten Datensatz-ZIPs enthalten. Bei der 32er-Sammlung können alle Pakete mit **einem Upload** importiert werden. Unkomprimierte Daten werden zur Sicherheit separat begrenzt; ZIP-Inhalte werden nicht als ausführbare Dateien extrahiert.
+
+Der Import verarbeitet Wissen und Trainingsbeispiele, trainiert aber weiterhin **keine Modellgewichte**. Größere ZIPs können auf schwächeren Hosting-Plänen länger benötigen; bei vorgeschalteten Webservern können zusätzliche Uploadlimits gelten.
