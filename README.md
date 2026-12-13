@@ -278,3 +278,33 @@ Die Datei **Brigarde_AI_12051_SFT_Trainingsbeispiele.zip** enthält zusätzlich 
 Vollständige Trainingsdaten anderer kommerzieller Modelle kann ein OpenRouter-Token nicht auslesen. Große öffentliche Datensätze wie The Stack umfassen mehrere TB und wurden hier nicht vollständig gespiegelt.
 
 Ein Import erweitert die Wissensdatenbank, **nicht** das trainierte neuronale Modell. Die zusätzliche LoRA-Trainingsdatei train_gpu.py läuft ausschließlich auf geeigneter GPU-Hardware und nicht auf PebbleHost Shared Hosting. Bei diesem experimentellen Datenmaterial sollten die automatisch konstruierten Beispiele vor echtem Training geprüft und ggf. bereinigt werden.
+
+
+## v5.9.1 – Größere Datei- und Bildanhänge direkt im Chat
+
+Über den **＋-Button** links neben dem Chat-Eingabefeld können ab Version 5.9.1
+**bis zu 10 Dateien und maximal 25 MB insgesamt** pro Nachricht angehängt werden.
+
+Dateigrößen je Datei:
+- Bilder (JPG, PNG, WebP): **8 MB**
+- PDF: **10 MB**
+- ZIP, DOCX: **10 MB**
+- Programmier-/Log-/Textdateien einschließlich DayZ **.ADM und .RPT: 1 MB**
+
+Die Browseroberfläche und der Python-Server überprüfen dieselben Grenzen.
+Der Datei-Zähler zeigt die Anzahl sowie die gesamte Größe bereits ausgewählter
+Anhänge an. Im Backend ist das maximale JSON-Anfragevolumen für /api/chat
+auf 35 MB erhöht, da Base64 beim Hochladen zusätzlichen Platz braucht.
+
+**Modellkontext:** Bei großen Code-/Log-/Textdateien wird nur ein klar
+gekennzeichneter Auszug aus Anfang und Ende an das KI-Modell gesendet
+(insgesamt maximal ca. 55.000 Zeichen Textkontext), nicht der vollständige
+1-MB-Dateiinhalt. Bei .RPT/.ADM/.log wird der Dateiabschluss bevorzugt,
+um Fehlermeldungen besser zu finden. Bilder und PDFs werden als Anhänge
+an das gewählte multimodale Modell weitergegeben; weitere Limits und
+Kosten können vom KI-Anbieter abhängen.
+
+Im Chat hochgeladene Anhänge werden nicht als Binärdateien auf dem
+PebbleHost-Server gespeichert; im Chatverlauf bleiben nur die Dateinamen.
+ZIP-Inhalte werden niemals ausgeführt. Vor dem Hochladen sensibler Dateien
+unbedingt HTTPS einrichten: die bisherige HTTP-Adresse ist unverschlüsselt.
