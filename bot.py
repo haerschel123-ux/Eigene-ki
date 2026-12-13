@@ -874,6 +874,7 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <button id="nav-chat" class="sidebtn selected" onclick="showView('chat')">▤ &nbsp; Chat</button>
  <button id="nav-knowledge" class="sidebtn" onclick="showView('knowledge')">◈ &nbsp; Wissen & Lernen</button>
  <button id="nav-files" class="sidebtn" onclick="showView('files')">▣ &nbsp; Projektdateien</button>
+ <button id="nav-media" class="sidebtn" onclick="showView('media')">▧ &nbsp; Bilder & KI-Vision</button>
  <div class="side-heading">Deine Unterhaltungen</div><div id="chatlist"></div>
  <div class="sidefoot"><button class="sidebtn" onclick="openSettings()">⚙ &nbsp; Einstellungen / Token</button><button class="sidebtn" onclick="logout()">↪ &nbsp; Abmelden</button><small id="sideStats">Chats und Wissen bleiben auf deinem Server gespeichert.</small></div>
 </aside>
@@ -886,8 +887,12 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <div id="knowledgeView" class="view hidden"><div class="scroll"><div class="section"><h2>Wissen & Lernen</h2><p>Gesprächsverlauf und Quellen werden automatisch als abrufbares Gedächtnis verwendet. Das ist <b>kein</b> Training neuronaler Gewichte.</p>
  <div class="panel"><h3>Dein Lernstand</h3><div id="learningStats" class="muted">Lade ...</div><div class="btnrow"><button class="btn primary" onclick="refreshDocs()">↻ Programmierwissen aktualisieren</button><button class="btn" onclick="exportTraining()">Eigene Daten (.jsonl)</button><button class="btn" onclick="downloadTrainingExamples()">Trainingsbeispiele (.jsonl)</button><button class="btn" onclick="downloadBackup()">Vollständiges Backup (.zip)</button></div><div id="learnStatus" class="tiny"></div></div>
  <div class="panel"><h3>Trainingsdaten für das eigene Modell</h3><p>Schreibe im Chat <b>Lerne alles</b>. Dann werden aus deinen bisherigen eigenen Programmierfragen bis zu 8 neue Trainingsbeispiele mit einem freigegebenen OpenRouter-Lehrermodell erzeugt (kann Kosten verursachen). Das trainiert noch keine Gewichte auf PebbleHost.</p><div id="trainingStatus" class="tiny">Noch kein Trainingslauf.</div></div>
+ <div class="panel"><h3>Öffentliche Trainingsdaten importieren</h3><p>ZIP mit <code>manifest.json</code>, <code>knowledge.jsonl</code> und <code>sft_examples.jsonl</code> (max. 4 MB) hochladen. Der Import erweitert das Nachschlagewissen, trainiert aber noch keine Modellgewichte.</p><input type="file" id="datasetZip" accept=".zip,application/zip"><div class="btnrow"><button class="btn primary" onclick="importDatasetZip()">Datensatz-ZIP importieren</button><button class="btn" onclick="downloadImportedExamples()">Importierte Trainingsbeispiele herunterladen</button></div><div id="importStatus" class="tiny"></div></div>
  <div class="panel"><h3>Wissen manuell beibringen</h3><label for="knowTitle">Titel</label><input id="knowTitle" placeholder="z. B. Meine Discord-Bot-Konventionen"><label for="knowContent">Wissen / Regeln / Code</label><textarea class="big" id="knowContent" placeholder="Schreibe hier Informationen, die die KI bei späteren Fragen berücksichtigen soll."></textarea><div class="btnrow"><button class="btn primary" onclick="addKnowledge()">Wissen speichern</button></div></div>
  <h3>Gespeichertes Wissen</h3><div id="knowledgeList"></div></div></div></div>
+ <div id="mediaView" class="view hidden"><div class="scroll"><div class="section"><h2>Bilder & KI-Vision</h2><p>Nutze OpenRouter-Modelle, die Bilder verstehen oder erstellen können. Bilddaten werden an den gewählten Modellanbieter gesendet. <b>Auf HTTP können Fotos und Schlüssel abgefangen werden – HTTPS einrichten!</b> Bildgenerierung kann kostenpflichtig sein.</p>
+ <div class="panel"><h3>Bild erkennen / analysieren</h3><label for="visionModel">Vision-Modell (OpenRouter)</label><input id="visionModel" value="google/gemini-3-flash-preview"><label for="visionFile">Bild hochladen (JPG, PNG, WebP – max. 3 MB)</label><input id="visionFile" type="file" accept="image/png,image/jpeg,image/webp"><label for="visionPrompt">Was soll die KI erkennen?</label><textarea class="big" id="visionPrompt">Beschreibe dieses Bild präzise auf Deutsch und lies vorhandenen Text.</textarea><button class="btn primary" onclick="analyzeUploadedImage()">Bild analysieren</button><div id="visionStatus" class="tiny"></div><img id="visionPreview" alt="Ausgewähltes Bild" class="hidden" style="max-width:100%;max-height:300px;object-fit:contain;display:block;margin-top:12px;border-radius:12px"><div id="visionAnswer" style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin-top:14px"></div></div>
+ <div class="panel"><h3>Bild generieren</h3><label for="imageModel">Bildmodell (OpenRouter)</label><input id="imageModel" value="bytedance-seed/seedream-4.5"><label for="imagePrompt">Bildbeschreibung</label><textarea class="big" id="imagePrompt" placeholder="Ein realistischer Sonnenuntergang über einer Küstenstadt ..."></textarea><label for="imageAspect">Seitenverhältnis</label><select id="imageAspect"><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select><div class="btnrow"><button class="btn primary" onclick="createGeneratedImage()">Bild generieren</button><button class="btn" onclick="downloadGeneratedImage()">Bild speichern</button></div><div id="imageStatus" class="tiny">Hinweis: Viele Bildmodelle kosten Guthaben.</div><img id="generatedPreview" alt="Generiertes Bild" class="hidden" style="max-width:100%;max-height:680px;object-fit:contain;display:block;margin-top:14px;border-radius:12px"></div></div></div>
  <div id="filesView" class="view hidden"><div class="scroll"><div class="section"><h2>Projektdateien</h2><p>Die KI kann Dateien vorschlagen. Du bestätigst jede Änderung. Projektdateien liegen auf deinem PebbleHost-Server. Keine direkte Python-Ausführung.</p>
  <div class="panel"><div class="btnrow"><button class="btn" onclick="refreshFiles()">↻ Dateien laden</button><button class="btn primary" onclick="createFile()">✚ Neue Datei</button></div><div id="filesList" class="tiny">Noch keine Dateien.</div></div>
  <div id="editorPanel" class="panel hidden"><h3>Datei bearbeiten</h3><label>Dateipfad im Projektordner</label><input id="filePath"><label>Inhalt</label><textarea id="fileContent" class="editor" spellcheck="false"></textarea><div class="btnrow"><button class="btn primary" onclick="saveFile()">Datei speichern</button><button class="btn" onclick="downloadFile()">↓ Herunterladen</button><button class="btn danger" onclick="runFile()">✓ Python-Syntax prüfen</button></div><pre id="runOutput" class="tiny" style="white-space:pre-wrap"></pre></div>
@@ -923,8 +928,8 @@ async function request(path,data=null,method=null){
 function showToast(message,isError=false){const el=$('toast');el.textContent=message;el.style.borderColor=isError?'#b25555':'#4b9d77';el.classList.remove('hidden');clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>el.classList.add('hidden'),4200);}
 function toggleMenu(){$('sidebar').classList.toggle('open');$('menuShade').classList.toggle('open');}
 function closeMenu(){$('sidebar').classList.remove('open');$('menuShade').classList.remove('open');}
-function showView(name){activeView=name;closeMenu();for(const n of ['chat','knowledge','files']){$(n+'View').classList.toggle('hidden',n!==name);$('nav-'+n).classList.toggle('selected',n===name)}
- $('screenTitle').firstChild.textContent=({chat:'Brigarde AI ',knowledge:'Wissen & Lernen ',files:'Projektdateien '})[name];
+function showView(name){activeView=name;closeMenu();for(const n of ['chat','knowledge','files','media']){$(n+'View').classList.toggle('hidden',n!==name);$('nav-'+n).classList.toggle('selected',n===name)}
+ $('screenTitle').firstChild.textContent=({chat:'Brigarde AI ',knowledge:'Wissen & Lernen ',files:'Projektdateien ',media:'Bilder & Vision '})[name];
  if(name==='knowledge')loadKnowledge();if(name==='files')refreshFiles();}
 function welcome(){return `<div class="welcome"><div class="welcome-mark">B</div><h1>Was programmieren wir heute?</h1><p>Dein Coding-Assistent mit Chatverlauf, Projektdateien und eigenem Wissensspeicher.</p><div class="hint-pills"><button onclick="suggest('Schreibe ein vollständiges Snake-Spiel in Python mit Spielstand.')">🐍 Snake-Spiel</button><button onclick="suggest('Erstelle einen Discord-Bot mit Slash-Commands und SQLite.')">🤖 Discord-Bot</button><button onclick="suggest('Hilf mir, einen Python-Fehler zu beheben.')">🔧 Fehler beheben</button></div></div>`;}
 function suggest(txt){showView('chat');$('messageInput').value=txt;resizeComposer();$('messageInput').focus();}
@@ -970,12 +975,403 @@ function closeSettings(){$('settings').classList.add('hidden')}
 function providerChanged(reset=true){const value=$('provider').value;$('keyFields').classList.toggle('hidden',value==='local');$('localFields').classList.toggle('hidden',value!=='local');if(reset)$('model').value=({openrouter:'openrouter/free',openai:'gpt-4.1-mini',local:'qwen2.5-coder:7b'})[value];$('keyInfo').textContent= value===settingsState.provider&&settingsState.has_key?'Token ist für diese Sitzung schon hinterlegt. Leer lassen, um ihn beizubehalten.':'Token nur für diese Sitzung; kein Speichern auf der Festplatte.';}
 async function saveSettings(){try{const settings=await request('/api/settings',{provider:$('provider').value,model:$('model').value.trim(),api_key:$('apiKey').value.trim(),local_url:$('localUrl').value.trim()});settingsState=settings;$('modelBadge').textContent=settings.model+' · '+settings.provider;closeSettings();showToast('Einstellungen übernommen');}catch(e){showToast(e.message,true)}}
 async function clearApiKey(){if(!confirm('Den gespeicherten Sitzungstoken wirklich entfernen?'))return;try{const settings=await request('/api/settings',{provider:$('provider').value,model:$('model').value.trim(),local_url:$('localUrl').value.trim(),clear_key:true});settingsState=settings;$('apiKey').value='';showToast('Token entfernt');providerChanged(false);}catch(e){showToast(e.message,true)}}
-async function loadStats(){try{const data=await request('/api/stats');$('sideStats').textContent=data.user_messages+' eigene Fragen · '+data.memories+' Wissensquellen';$('learningStats').innerHTML=`<b>${data.user_messages}</b> eigene Fragen gespeichert<br><b>${data.memories}</b> Wissenseinträge<br><b>${data.chats}</b> Chatverläufe<br><b>0</b> lokale Modellgewichte trainiert`;$('learnStatus').textContent=(data.learning.running?'Lädt gerade Dokumentation herunter …':data.learning.last_result)+' · Updates nur solange das Programm läuft.';$('trainingStatus').textContent=(data.training.running?'Datensammlung läuft: '+data.training.last_result:data.training.last_result)+' | Gespeicherte Trainingsbeispiele: '+data.training_examples+' | Tatsächlich trainierte Modellgewichte: nein';}catch(e){}}
+async function loadStats(){try{const data=await request('/api/stats');$('sideStats').textContent=data.user_messages+' eigene Fragen · '+data.memories+' Wissensquellen';$('learningStats').innerHTML=`<b>${data.user_messages}</b> eigene Fragen gespeichert<br><b>${data.memories}</b> Wissenseinträge<br><b>${data.chats}</b> Chatverläufe<br><b>0</b> lokale Modellgewichte trainiert`;$('learnStatus').textContent=(data.learning.running?'Lädt gerade Dokumentation herunter …':data.learning.last_result)+' · Updates nur solange das Programm läuft.';$('trainingStatus').textContent=(data.training.running?'Datensammlung läuft: '+data.training.last_result:data.training.last_result)+' | Gespeicherte Trainingsbeispiele: '+data.training_examples+' | Importierte öffentliche Beispiele: '+data.imported_examples+' | Tatsächlich trainierte Modellgewichte: nein';}catch(e){}}
 async function loadKnowledge(){try{await loadStats();const data=await request('/api/knowledge');$('knowledgeList').innerHTML=data.items.length?data.items.map(n=>`<div class="note"><div class="note-head"><div class="note-title">${esc(n.title)}</div><button class="btn danger" onclick="deleteKnowledge(${n.id})">Löschen</button></div><div class="tiny">${esc(n.source)} · ${esc(n.updated_at.slice(0,10))}</div><p>${esc(n.content.slice(0,500))}</p></div>`).join(''):'<p class="muted">Noch keine Dokumentation gespeichert.</p>';}catch(e){showToast(e.message,true)}}
 async function addKnowledge(){const title=$('knowTitle').value.trim(),content=$('knowContent').value.trim();if(!title||!content)return showToast('Titel und Inhalt eingeben.',true);try{await request('/api/knowledge',{title,content});$('knowTitle').value='';$('knowContent').value='';showToast('Wissen gespeichert');loadKnowledge();}catch(e){showToast(e.message,true)}}
 async function deleteKnowledge(id){if(!confirm('Wissen wirklich löschen?'))return;try{await request('/api/knowledge/delete',{id});loadKnowledge();}catch(e){showToast(e.message,true)}}
 async function refreshDocs(){try{const result=await request('/api/knowledge/refresh',{});showToast(result.message);setTimeout(loadStats,2800);}catch(e){showToast(e.message,true)}}
 async function downloadTrainingExamples(){try{await secureDownload('/api/training/download','brigarde_training_examples.jsonl')}catch(e){showToast(e.message,true)}}
+
+let lastGeneratedImage='';
+function readFileAsDataUrl(file){
+ return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Datei kann nicht gelesen werden'));reader.readAsDataURL(file);});
+}
+async function importDatasetZip(){
+ const file=$('datasetZip').files[0];if(!file)return showToast('ZIP-Datei auswählen.',true);
+ if(file.size>4000000)return showToast('ZIP darf höchstens 4 MB haben.',true);
+ const status=$('importStatus');status.textContent='ZIP wird geprüft und importiert …';
+ try{
+  const url=await readFileAsDataUrl(file);
+  const out=await request('/api/dataset/import',{zip_b64:String(url).split(',')[1]});
+  status.textContent='Importiert: '+out.knowledge_added+' neue Wissensabschnitte, '+out.examples_added+' Trainingsbeispiele. Keine Modellgewichte trainiert.';
+  loadStats();loadKnowledge();
+ }catch(e){status.textContent='Import fehlgeschlagen: '+e.message;showToast(e.message,true);}
+}
+async function downloadImportedExamples(){
+ try{await secureDownload('/api/training/imported/download','brigarde_public_imported_examples.jsonl');}
+ catch(e){showToast(e.message,true);}
+}
+async function analyzeUploadedImage(){
+ const f=$('visionFile').files[0],status=$('visionStatus'),answer=$('visionAnswer');
+ if(!f)return showToast('Wähle ein Bild aus.',true);
+ if(f.size>3000000||!['image/png','image/jpeg','image/webp'].includes(f.type))return showToast('Nur JPG/PNG/WebP bis 3 MB erlaubt.',true);
+ status.textContent='Bild wird analysiert …';answer.textContent='';
+ try{const img=await readFileAsDataUrl(f);$('visionPreview').src=img;$('visionPreview').classList.remove('hidden');
+  const response=await request('/api/vision',{image:img,model:$('visionModel').value.trim(),prompt:$('visionPrompt').value.trim()});
+  answer.textContent=response.analysis;status.textContent='Bild analysiert mit '+response.model;
+ }catch(e){status.textContent='Fehler: '+e.message;showToast(e.message,true);}
+}
+async function createGeneratedImage(){
+ const prompt=$('imagePrompt').value.trim();if(prompt.length<3)return showToast('Bildbeschreibung eingeben.',true);
+ if(!confirm('Mit diesem Bildmodell können API-Kosten entstehen. Bild jetzt generieren?'))return;
+ const status=$('imageStatus');status.textContent='Bild wird erzeugt …';lastGeneratedImage='';
+ try{const r=await request('/api/image/generate',{model:$('imageModel').value.trim(),prompt,aspect:$('imageAspect').value});
+  lastGeneratedImage=r.image;$('generatedPreview').src=r.image;$('generatedPreview').classList.remove('hidden');
+  status.textContent='Bild fertig ('+r.model+')'+(typeof r.cost==='number'?' · API-Kosten: const res=await fetch(path,{headers:{'X-Brigarde-Token':AUTH}});if(!res.ok){const obj=await res.json();throw Error(obj.error||res.status)}let blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+async function exportTraining(){try{await secureDownload('/api/export','brigarde_own_data.jsonl');showToast('Eigene Daten exportiert (noch kein Training)');}catch(e){showToast(e.message,true)}}
+async function downloadBackup(){try{await secureDownload('/api/backup','brigarde_studio_backup.zip');showToast('Backup gespeichert');}catch(e){showToast(e.message,true)}}
+async function refreshFilesSilently(){try{const data=await request('/api/files');$('filesList').innerHTML=data.files.length?data.files.map(f=>`<div class="file-row" data-open-file="${esc(f.path)}"><span>▣ ${esc(f.path)}</span><span class="tiny">${f.size} Bytes</span></div>`).join(''):'<span class="muted">Noch keine Dateien. Erstelle eine Datei oder frage die KI nach einem Programm.</span>';}catch(e){}}
+async function refreshFiles(){await refreshFilesSilently()}
+async function createFile(){const path=prompt('Dateiname (z. B. main.py):','main.py');if(!path)return;$('editorPanel').classList.remove('hidden');$('filePath').value=path;$('fileContent').value='';$('runOutput').textContent='';}
+async function openFile(path){try{const data=await request('/api/file?path='+encodeURIComponent(path));$('editorPanel').classList.remove('hidden');$('filePath').value=path;$('fileContent').value=data.content;$('runOutput').textContent='';$('editorPanel').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){showToast(e.message,true)}}
+async function saveFile(){try{const path=$('filePath').value.trim(),content=$('fileContent').value;if(!path)return showToast('Dateiname fehlt',true);await request('/api/file/save',{path,content});await refreshFilesSilently();showToast('Datei gespeichert: '+path);}catch(e){showToast(e.message,true)}}
+async function downloadFile(){try{const path=$('filePath').value.trim();await secureDownload('/api/download?path='+encodeURIComponent(path),path.split('/').pop());}catch(e){showToast(e.message,true)}}
+async function runFile(){const path=$('filePath').value.trim();if(!path.endsWith('.py'))return showToast('Nur .py-Dateien ausführbar',true);if(!confirm('Python-Syntax von '+path+' prüfen? Der Code wird dabei nicht ausgeführt.'))return;try{const data=await request('/api/file/run',{path});$('runOutput').textContent='Exit-Code: '+data.exit_code+'\n'+data.output;showToast('Syntaxprüfung abgeschlossen');}catch(e){showToast(e.message,true)}}
+document.addEventListener('click',async e=>{const btn=e.target.closest('button[data-code]');if(btn){const code=codeBlocks[btn.dataset.code];if(!code)return;if(btn.dataset.op==='copy'){try{await navigator.clipboard.writeText(code);showToast('Code kopiert');}catch(x){showToast('Kopieren nicht möglich',true)}}else{const name=prompt('Unter welchem Dateinamen im Projektordner speichern?','main.py');if(!name)return;try{await request('/api/file/save',{path:name,content:code});showToast('Datei gespeichert: '+name)}catch(x){showToast(x.message,true)}}}
+ const row=e.target.closest('[data-open-file]');if(row)openFile(row.dataset.openFile);
+});
+async function init(){newChat();try{const data=await request('/api/config');settingsState=data.settings;$('modelBadge').textContent=settingsState.model+' · '+settingsState.provider;await loadChats();await loadStats();if(settingsState.provider!=='local'&&!settingsState.has_key)openSettings();}catch(e){showToast('Serverfehler: '+e.message,true)}}
+init();setInterval(loadStats,30000);
+</script></body></html>'''
+
+
+LOGIN_PAGE = r'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Brigarde AI – Anmeldung</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#19352f,#0e1219 60%);color:#eaf1f1;font:15px system-ui,Arial,sans-serif;padding:20px}.card{width:min(390px,100%);background:#1b222a;border:1px solid #365a54;border-radius:22px;padding:32px 26px;box-shadow:0 12px 60px #0008}.mark{width:53px;height:53px;display:grid;place-items:center;background:linear-gradient(130deg,#20c997,#3695a5);border-radius:16px;font-weight:850;font-size:30px;color:white}h1{font-size:23px;margin:22px 0 8px}p{color:#a7b3b8;line-height:1.55;font-size:13px}label{display:block;color:#cedfda;font-size:13px;margin:23px 0 8px}input{width:100%;padding:14px;background:#11171c;color:white;border:1px solid #53635f;border-radius:12px;font:inherit;outline:0}input:focus{border-color:#6ce4b8}button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:11px;background:#52d2aa;font:inherit;font-weight:750;color:#09241e}#error{min-height:20px;color:#ff9e9e}</style></head>
+<body><form class="card" id="form"><div class="mark">B</div><h1>Brigarde AI Studio</h1><p>Deine privat geschützte Coding-KI auf PebbleHost. Melde dich mit deinem Zugangsschlüssel aus der PebbleHost-Konsole an.</p><label for="secret">Studio-Zugangsschlüssel (nicht dein KI-API-Key)</label><input id="secret" type="password" autocomplete="current-password" required minlength="14"><button type="submit" id="submit">Anmelden</button><p id="error" role="alert"></p><p><a href="/copy-key" style="color:#7ce6c5">Zugangsschlüssel über Zahlencode kopieren</a></p><p>Für sichere Verbindungen verwende eine HTTPS-Domain bzw. einen HTTPS-Reverse-Proxy.</p></form><script>
+document.getElementById('form').addEventListener('submit',async e=>{e.preventDefault();const button=document.getElementById('submit'),error=document.getElementById('error');button.disabled=true;error.textContent='';try{const result=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('secret').value})});if(!result.ok)throw Error('Anmeldung fehlgeschlagen. Prüfe den Studio-Zugangsschlüssel.');location.replace('/');}catch(ex){error.textContent=ex.message;button.disabled=false;}});
+</script></body></html>'''
+
+
+COPY_KEY_PAGE = r'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Brigarde AI – Zugangsschlüssel kopieren</title><style>
+*{box-sizing:border-box}body{min-height:100vh;display:grid;place-items:center;margin:0;padding:18px;background:#11161d;color:#f1f8f6;font-family:system-ui,Arial,sans-serif}.card{width:min(440px,100%);padding:26px 22px;background:#1d252d;border:1px solid #33564e;border-radius:20px;box-shadow:0 12px 50px #0007}h1{font-size:23px;margin-top:8px}p{color:#bac9c6;font-size:14px;line-height:1.55}.hint{background:#30271f;border:1px solid #70553b;padding:12px;border-radius:12px;color:#ffe0b0}input{width:100%;padding:14px;font:inherit;background:#10171d;color:white;border:1px solid #5a786e;border-radius:12px}#pin{font-size:25px;letter-spacing:5px;text-align:center}button{width:100%;padding:14px;border:0;border-radius:12px;margin-top:12px;background:#42c9a1;color:#08261e;font:inherit;font-weight:750}button:disabled{opacity:.5}#result{display:none;margin-top:20px}#secret{font-size:14px;letter-spacing:0}#error{min-height:22px;color:#ff9e9e}a{color:#85e7cb;text-decoration:none}.muted{color:#95aaa3}
+</style></head><body><main class="card"><h1>Schlüssel kopieren</h1><p>Gib hier den <b>4-stelligen Kopier-Code</b> ein, den PebbleHost beim Start anzeigt. Der Code ist 5 Minuten gültig und kann nur einmal verwendet werden.</p><p class="hint" id="warning">Nur über eine HTTPS-geschützte Domain verwenden! Auf einer HTTP-Verbindung können Schlüssel abgefangen werden.</p><form id="form"><label for="pin">Einmal-Code aus der Konsole</label><input id="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" required placeholder="1234"><button id="reveal" type="submit">Schlüssel anzeigen</button></form><p id="error" role="alert"></p><section id="result"><label for="secret">Dein Zugangsschlüssel</label><input id="secret" type="text" readonly autocomplete="off" spellcheck="false"><button id="copy" type="button">Schlüssel kopieren</button><p class="muted">Wenn die Kopierfunktion blockiert wird: lange auf das Feld drücken und „Alles auswählen“ wählen. Teile keine Screenshots davon.</p></section><p><a href="/">Zurück zum Login</a></p></main><script>
+const form=document.getElementById('form'),pin=document.getElementById('pin'),result=document.getElementById('result'),err=document.getElementById('error'),secret=document.getElementById('secret');
+if(location.protocol==='https:')document.getElementById('warning').hidden=true;
+form.addEventListener('submit',async e=>{e.preventDefault();err.textContent='';const btn=document.getElementById('reveal');btn.disabled=true;try{const r=await fetch('/api/copy-key',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({pin:pin.value})});const j=await r.json();if(!r.ok||!j.key)throw Error(j.error||'Code nicht akzeptiert.');secret.value=j.key;form.style.display='none';result.style.display='block';secret.focus();secret.select();}catch(ex){err.textContent=ex.message;btn.disabled=false;}});
+document.getElementById('copy').addEventListener('click',async()=>{try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(secret.value);}else{secret.focus();secret.select();if(!document.execCommand('copy'))throw Error('Kopieren blockiert');}document.getElementById('copy').textContent='✓ Kopiert';}catch(ex){secret.focus();secret.select();document.getElementById('copy').textContent='Text markieren und kopieren';}});
+</script></body></html>'''
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "BrigardeAIStudio/5.0"
+
+    def log_message(self, format_string, *args):
+        # Do not log request content or credentials.
+        pass
+
+    def send_bytes(self, status, content, content_type="application/json; charset=utf-8", extra=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'")
+        if extra:
+            for k, v in extra.items():
+                self.send_header(k, v)
+        self.end_headers()
+        try:
+            self.wfile.write(content)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def json_response(self, obj, status=200):
+        self.send_bytes(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+    def is_logged_in(self):
+        cookie = self.headers.get("Cookie", "")
+        match = re.search(r"(?:^|;\s*)brigarde_session=([A-Za-z0-9_-]+)", cookie)
+        return bool(match and hmac.compare_digest(match.group(1), SESSION_KEY))
+
+    def origin_ok(self):
+        origin = self.headers.get("Origin", "")
+        if not origin:
+            return True
+        parsed = urllib.parse.urlsplit(origin)
+        return parsed.scheme in ("http", "https") and parsed.netloc == self.headers.get("Host", "")
+
+    def check_token(self):
+        if not self.is_logged_in() or not hmac.compare_digest(self.headers.get("X-Brigarde-Token", ""), AUTH_TOKEN):
+            self.json_response({"error": "Nicht angemeldet oder Sitzung abgelaufen."}, 403)
+            return False
+        if not self.origin_ok():
+            self.json_response({"error": "Unerlaubte Herkunft."}, 403)
+            return False
+        return True
+
+    def login(self):
+        if not self.origin_ok():
+            return self.json_response({"error": "Unerlaubte Herkunft."}, 403)
+        now_ts = time.monotonic()
+        addr = self.client_address[0]
+        with LOGIN_LOCK:
+            failures = [t for t in LOGIN_FAILURES.get(addr, []) if now_ts - t < 300]
+            LOGIN_FAILURES[addr] = failures
+            if len(failures) >= 12:
+                return self.json_response({"error": "Zu viele Fehlversuche. Später erneut versuchen."}, 429)
+        value = self.parse_json()
+        provided = str(value.get("password", ""))
+        correct = access_password()
+        if not hmac.compare_digest(provided, correct):
+            with LOGIN_LOCK:
+                LOGIN_FAILURES[addr].append(time.monotonic())
+            return self.json_response({"error": "Ungültiger Zugangsschlüssel."}, 401)
+        with LOGIN_LOCK:
+            LOGIN_FAILURES.pop(addr, None)
+        secure = self.headers.get("X-Forwarded-Proto", "").lower() == "https" or os.environ.get("BRIGARDE_HTTPS") == "1"
+        cookie = "brigarde_session={}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200".format(SESSION_KEY)
+        if secure:
+            cookie += "; Secure"
+        return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": cookie})
+
+    def parse_json(self, max_size=MAX_BODY_BYTES):
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("Ungültiger Content-Length-Header")
+        if size <= 0 or size > max_size:
+            raise ValueError("Anfrage zu groß oder leer")
+        try:
+            data = json.loads(self.rfile.read(size).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("Ungültiges JSON")
+        if not isinstance(data, dict):
+            raise ValueError("Ein JSON-Objekt wird erwartet")
+        return data
+
+    def do_GET(self):
+        try:
+            parsed = urllib.parse.urlsplit(self.path)
+            route = parsed.path
+            query = urllib.parse.parse_qs(parsed.query)
+            if route == "/copy-key":
+                return self.send_bytes(200, COPY_KEY_PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            if route == "/":
+                if not self.is_logged_in():
+                    return self.send_bytes(200, LOGIN_PAGE.encode("utf-8"), "text/html; charset=utf-8")
+                content = HTML_PAGE.replace("__AUTH_TOKEN__", AUTH_TOKEN).encode("utf-8")
+                return self.send_bytes(200, content, "text/html; charset=utf-8")
+            if not self.check_token():
+                return
+            if route == "/api/config":
+                return self.json_response({"settings": RUNTIME.get_public(), "version": VERSION})
+            if route == "/api/progress":
+                request_id = query.get("id", [""])[0]
+                if not re.fullmatch(r"[A-Za-z0-9_-]{8,70}", request_id):
+                    raise ValueError("Ungültige Anfrage-ID")
+                with PROGRESS_LOCK:
+                    state = PROGRESS_STATE.get(request_id)
+                    return self.json_response({"stage": state["stage"], "detail": state["detail"]}
+                                              if state else {"stage": "Anfrage wird gesendet", "detail": "Warte auf den lokalen Server."})
+            if route == "/api/stats":
+                return self.json_response(stats())
+            if route == "/api/chats":
+                return self.json_response({"chats": rows("SELECT id,title,updated_at FROM chats ORDER BY updated_at DESC LIMIT 100")})
+            if route == "/api/messages":
+                chat_id = int(query.get("id", ["0"])[0])
+                chats = rows("SELECT id FROM chats WHERE id=?", (chat_id,))
+                if not chats:
+                    raise ValueError("Chat nicht gefunden")
+                with TASK_LOCK:
+                    p = PENDING.get(chat_id)
+                return self.json_response({"messages": rows("SELECT role,content,created_at FROM messages WHERE chat_id=? ORDER BY id", (chat_id,)),
+                                           "pending": [{k: d[k] for k in ("id", "name", "path", "preview")} for d in p["approvals"]] if p else None})
+            if route == "/api/knowledge":
+                return self.json_response({"items": rows("SELECT id,title,substr(content,1,700) AS content,source,source_url,updated_at FROM knowledge ORDER BY updated_at DESC LIMIT 100")})
+            if route == "/api/files":
+                return self.json_response({"files": list_files()})
+            if route == "/api/file":
+                path = query.get("path", [""])[0]
+                return self.json_response({"content": read_file(path)})
+            if route == "/api/download":
+                path = query.get("path", [""])[0]
+                content = read_file(path).encode("utf-8")
+                filename = Path(path).name.replace('"', '')
+                return self.send_bytes(200, content, "text/plain; charset=utf-8",
+                                       {"Content-Disposition": 'attachment; filename="{}"'.format(filename)})
+            if route == "/api/training/imported/download":
+                imported = BASE_DIR / "training" / "imported_examples.jsonl"
+                if not imported.is_file():
+                    return self.json_response({"error": "Noch keine öffentlichen Beispiele importiert."}, 404)
+                data = imported.read_bytes()
+                if len(data) > 10_000_000:
+                    raise ValueError("Downloadlimit überschritten.")
+                return self.send_bytes(200, data, "application/x-ndjson; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="brigarde_public_imported_examples.jsonl"'})
+            if route == "/api/training/download":
+                training_data = BASE_DIR / "training" / "examples.jsonl"
+                if not training_data.is_file():
+                    return self.json_response({"error": "Noch keine Trainingsbeispiele vorhanden."}, 404)
+                data = training_data.read_bytes()
+                if len(data) > 10_000_000:
+                    raise ValueError("Trainingsdatei überschreitet Downloadlimit.")
+                return self.send_bytes(200, data, "application/x-ndjson; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="brigarde_training_examples.jsonl"'})
+            if route == "/api/export":
+                content = export_user_data()
+                return self.send_bytes(200, content, "application/x-ndjson; charset=utf-8",
+                                       {"Content-Disposition": 'attachment; filename="brigarde_own_data.jsonl"'})
+            if route == "/api/backup":
+                return self.send_bytes(200, export_backup(), "application/zip",
+                                       {"Content-Disposition": 'attachment; filename="brigarde_studio_backup.zip"'})
+            return self.json_response({"error": "Unbekannter Pfad"}, 404)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            return self.json_response({"error": str(exc)}, 400)
+        except Exception as exc:
+            return self.json_response({"error": "Interner Fehler: " + type(exc).__name__}, 500)
+
+    def do_POST(self):
+        route = urllib.parse.urlsplit(self.path).path
+        if route == "/api/copy-key":
+            if not self.origin_ok():
+                return self.json_response({"error": "Unerlaubte Herkunft"}, 403)
+            try:
+                value = self.parse_json()
+                key, error = claim_copy_key_pin(value.get("pin", ""), self.client_address[0])
+                if error:
+                    return self.json_response({"error": error}, 403)
+                return self.json_response({"key": key})
+            except (ValueError, KeyError, TypeError) as exc:
+                return self.json_response({"error": str(exc)}, 400)
+        if route == "/api/login":
+            try:
+                return self.login()
+            except (ValueError, TypeError) as exc:
+                return self.json_response({"error": str(exc)}, 400)
+        if not self.check_token():
+            return
+        if route == "/api/logout":
+            return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
+        try:
+            value = self.parse_json(4_300_000 if route in ("/api/vision", "/api/dataset/import") else MAX_BODY_BYTES)
+            if route == "/api/dataset/import":
+                from studio_addons import import_public_dataset
+                result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
+                return self.json_response(result)
+            if route == "/api/vision":
+                from studio_addons import analyze_image
+                with LOCK:
+                    provider, api_key = RUNTIME.provider, RUNTIME.api_key
+                if provider != "openrouter":
+                    raise ValueError("Für Bilderkennung bitte OpenRouter auswählen.")
+                return self.json_response(analyze_image(
+                    api_key, value.get("model", "google/gemini-3-flash-preview"),
+                    value.get("prompt", "Beschreibe dieses Bild präzise auf Deutsch."),
+                    value.get("image", "")))
+            if route == "/api/image/generate":
+                from studio_addons import generate_image
+                with LOCK:
+                    provider, api_key = RUNTIME.provider, RUNTIME.api_key
+                if provider != "openrouter":
+                    raise ValueError("Für Bildgenerierung bitte OpenRouter auswählen.")
+                return self.json_response(generate_image(
+                    api_key, value.get("model", "bytedance-seed/seedream-4.5"),
+                    value.get("prompt", ""), value.get("aspect", "1:1")))
+            if route == "/api/settings":
+                return self.json_response(RUNTIME.change(value))
+            if route == "/api/chat":
+                return self.json_response(tracked_request(respond_chat, value))
+            if route == "/api/approve":
+                return self.json_response(tracked_request(
+                    lambda item: approve_action(int(item.get("chat_id", 0)), item.get("approved") is True), value))
+            if route == "/api/knowledge":
+                title = str(value.get("title", "")).strip()[:150]
+                content = str(value.get("content", "")).strip()
+                if not title or not content or len(content) > 40000:
+                    raise ValueError("Ungültiger Wissenstext")
+                with LOCK, db() as con:
+                    con.execute("INSERT INTO knowledge(title,content,source,source_url,updated_at) VALUES(?,?,?,?,?)",
+                                (title, content, "manual", None, now()))
+                return self.json_response({"ok": True})
+            if route == "/api/knowledge/delete":
+                with LOCK, db() as con:
+                    con.execute("DELETE FROM knowledge WHERE id=?", (int(value.get("id", 0)),))
+                return self.json_response({"ok": True})
+            if route == "/api/knowledge/refresh":
+                started = refresh_documents()
+                return self.json_response({"message": "Dokumentation wird aktualisiert" if started else "Download läuft bereits"})
+            if route == "/api/file/save":
+                return self.json_response({"path": write_file(value.get("path", ""), value.get("content", ""))})
+            if route == "/api/file/run":
+                return self.json_response(run_python(value.get("path", "")))
+            return self.json_response({"error": "Unbekannter Pfad"}, 404)
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
+            return self.json_response({"error": redact(str(exc))}, 400)
+        except Exception as exc:
+            return self.json_response({"error": "Interner Fehler: " + type(exc).__name__}, 500)
+
+    def do_OPTIONS(self):
+        self.json_response({"error": "Nicht erlaubt"}, 405)
+
+
+def periodic_knowledge_refresh():
+    """Fetch only while this process is running; nothing runs after it exits."""
+    refresh_documents()
+    while True:
+        time.sleep(12 * 60 * 60)
+        refresh_documents()
+
+
+def main():
+    global RUNTIME
+    initialize()
+    RUNTIME = Runtime()
+    try:
+        validate_local_url(RUNTIME.local_url)
+    except ValueError:
+        RUNTIME.local_url = "http://127.0.0.1:11434/v1/chat/completions"
+    host, port = hosting_config()
+    password = access_password()
+    copy_pin = issue_copy_key_pin()
+    server = ThreadingHTTPServer((host, port), Handler)
+    threading.Thread(target=periodic_knowledge_refresh, daemon=True).start()
+    print("\n" + "=" * 59, flush=True)
+    print("  Brigarde AI Studio – PebbleHost v" + VERSION, flush=True)
+    print("  Port: {} | Bind: {}".format(port, host), flush=True)
+    website = public_website_url(port)
+    print("  WEBSITE / CHAT-OBERFLAECHE:", flush=True)
+    if website:
+        print("  " + website, flush=True)
+        if website.startswith("http://"):
+            print("  ACHTUNG: HTTP ist unverschluesselt! Login nur ueber HTTPS.", flush=True)
+    else:
+        print("  PebbleHost hat keine oeffentliche IP an Python uebermittelt.", flush=True)
+        print("  IP/Host unter Additional Ports nachsehen (Port {}).".format(port), flush=True)
+        print("  Alternativ server_config.json -> public_url eintragen.", flush=True)
+    print("  STUDIO-ZUGANGSSCHLUESSEL KOPIEREN:", flush=True)
+    if website:
+        print("  LINK: " + website.rstrip("/") + "/copy-key", flush=True)
+    else:
+        print("  LINK: http://SERVER-IP:{}/copy-key".format(port), flush=True)
+    print("  EINMAL-CODE: " + copy_pin, flush=True)
+    print("  5 Min gueltig, nur 1x verwendbar, max. 2 Versuche pro IP / 3 gesamt.", flush=True)
+    print("  Im Browser Zahlencode eingeben, dann Kopieren tippen.", flush=True)
+    print("  Bei Ablauf einfach Server neu starten.", flush=True)
+    print("  Zugangsschluessel im File Manager: Brigarde_AI_Data/access_key.txt", flush=True)
+    print("  Auf HTTPS-Reverse-Proxy achten, keine ungeschützten Logins!", flush=True)
+    print("  Deine Daten liegen in: " + str(BASE_DIR), flush=True)
+    print("  KI-API-Key erst NACH dem Login unter Einstellungen eingeben.", flush=True)
+    print("  Echte Modelltrainings-Jobs laufen NICHT auf PebbleHost.", flush=True)
+    print("=" * 59 + "\n", flush=True)
+    try:
+        server.serve_forever(poll_interval=0.25)
+    except KeyboardInterrupt:
+        print("\nServer beendet.", flush=True)
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
++r.cost.toFixed(4):'');
+ }catch(e){status.textContent='Fehler: '+e.message;showToast(e.message,true);}
+}
+function downloadGeneratedImage(){
+ if(!lastGeneratedImage)return showToast('Erstelle zuerst ein Bild.',true);
+ const ext=lastGeneratedImage.startsWith('data:image/jpeg')?'jpg':lastGeneratedImage.startsWith('data:image/webp')?'webp':'png';
+ const a=document.createElement('a');a.href=lastGeneratedImage;a.download='brigarde-ai-bild.'+ext;document.body.appendChild(a);a.click();a.remove();
+}
 async function secureDownload(path,filename){const res=await fetch(path,{headers:{'X-Brigarde-Token':AUTH}});if(!res.ok){const obj=await res.json();throw Error(obj.error||res.status)}let blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function exportTraining(){try{await secureDownload('/api/export','brigarde_own_data.jsonl');showToast('Eigene Daten exportiert (noch kein Training)');}catch(e){showToast(e.message,true)}}
 async function downloadBackup(){try{await secureDownload('/api/backup','brigarde_studio_backup.zip');showToast('Backup gespeichert');}catch(e){showToast(e.message,true)}}
