@@ -161,15 +161,38 @@ class ExtrasTests(unittest.TestCase):
                                          "Erkenne das Bild", "data:image/png;base64," + png)
         self.assertEqual(result["analysis"], "Ein rotes Haus.")
 
+    def test_image_selection_requires_paid_opt_in(self):
+        catalog = [{"id": "bytedance-seed/seedream-4.5", "supported_parameters": {}}]
+        with self.assertRaises(ValueError):
+            addon.choose_image_model("sk-or-test", "auto", "openrouter/free",
+                                     False, "1:1", catalog=catalog)
+        chosen = addon.choose_image_model("sk-or-test", "auto", "openrouter/free",
+                                         True, "1:1", catalog=catalog)
+        self.assertEqual(chosen, "bytedance-seed/seedream-4.5")
+
+    def test_auto_prefers_current_image_model(self):
+        catalog = [
+            {"id": "generic/image:free", "supported_parameters": {}},
+            {"id": "paid/image-model", "supported_parameters": {}},
+        ]
+        self.assertEqual(addon.choose_image_model(
+            "sk-or-test", "auto", "paid/image-model", True, "1:1", catalog=catalog),
+            "paid/image-model")
+        self.assertEqual(addon.choose_image_model(
+            "sk-or-test", "auto", "openrouter/free", False, "1:1", catalog=catalog),
+            "generic/image:free")
+
     def test_generate_request_shape(self):
         def mock(endpoint, payload, key, **kwargs):
             self.assertEqual(endpoint, "https://openrouter.ai/api/v1/images")
             self.assertEqual(payload["response_format"], "b64_json")
             return {"data": [{"media_type": "image/png",
                               "b64_json": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"x" * 150).decode()}]}
-        with patch.object(addon, "_post_json", side_effect=mock):
+        catalog = [{"id": "bytedance-seed/seedream-4.5", "supported_parameters": {}}]
+        with patch.object(addon, "_post_json", side_effect=mock), patch.object(
+                addon, "image_models_catalog", return_value=catalog):
             result = addon.generate_image("sk-or-dummy", "bytedance-seed/seedream-4.5",
-                                          "Ein rotes Haus", "1:1")
+                                          "Ein rotes Haus", "1:1", allow_paid=True)
         self.assertTrue(result["image"].startswith("data:image/png;base64,"))
 
 
