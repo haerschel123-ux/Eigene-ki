@@ -5,7 +5,7 @@ import json
 import unittest
 import zipfile
 
-from chat_attachments import build_chat_attachments
+from chat_attachments import build_chat_attachments, MAX_FILES, MAX_ONE_IMAGE, MAX_ONE_PDF, MAX_ONE_TEXT, MAX_RAW_TOTAL
 
 
 def payload(name, raw, mime="application/octet-stream"):
@@ -78,9 +78,54 @@ class ChatAttachmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_chat_attachments([payload("credentials.json", b"secret")], "openrouter")
         with self.assertRaises(ValueError):
-            build_chat_attachments([payload("test.py", b"hi")] * 5, "openrouter")
+            build_chat_attachments([payload("test.py", b"hi")] * 11, "openrouter")
         with self.assertRaises(ValueError):
-            build_chat_attachments([payload("massive.txt", b"a" * 250001)], "openrouter")
+            build_chat_attachments([payload("massive.txt", b"a" * 1000001)], "openrouter")
+
+    def test_new_chat_limits(self):
+        self.assertEqual(MAX_FILES, 10)
+        self.assertEqual(MAX_RAW_TOTAL, 25_000_000)
+        self.assertEqual(MAX_ONE_IMAGE, 8_000_000)
+        self.assertEqual(MAX_ONE_PDF, 10_000_000)
+        self.assertEqual(MAX_ONE_TEXT, 1_000_000)
+        documents = [payload("log_{}.txt".format(i), b"Simple readable text.") for i in range(10)]
+        parts, names, pdf = build_chat_attachments(documents, "openrouter")
+        self.assertEqual(len(parts), 10)
+        self.assertEqual(len(names), 10)
+        self.assertFalse(pdf)
+
+    def test_large_dayz_log_is_accepted_with_marked_excerpt(self):
+        raw = b"START\n" + b"DayZ event entry\n" * 20000 + b"\nCRITICAL END ERROR\n"
+        parts, names, _ = build_chat_attachments([payload("script.RPT", raw)], "openrouter")
+        message = parts[0]["text"]
+        self.assertIn("START", message)
+        self.assertIn("CRITICAL END ERROR", message)
+        self.assertIn("Zeichen aus der Dateimitte ausgelassen", message)
+        self.assertLess(len(message), 31000)
+
+    def test_image_larger_than_original_limit_accepted(self):
+        data = b"\x89PNG\r\n\x1a\n" + b"\x00" * 3_000_000
+        parts, names, _ = build_chat_attachments(
+            [payload("screenshot.png", data, "image/png")], "openrouter"
+        )
+        self.assertEqual(len(names), 1)
+        self.assertEqual(parts[0]["type"], "image_url")
+
+    def test_pdf_larger_than_original_limit_accepted(self):
+        raw = b"%PDF-1.6\n" + b"X" * 3_000_000
+        parts, names, is_pdf = build_chat_attachments(
+            [payload("manual.pdf", raw, "application/pdf")], "openrouter"
+        )
+        self.assertTrue(is_pdf)
+        self.assertEqual(parts[0]["type"], "file")
+
+    def test_total_size_limit_enforced(self):
+        from unittest.mock import patch
+        import chat_attachments
+        entry = payload("sample.png", b"\x89PNG\r\n\x1a\n" + b"x" * 4500, "image/png")
+        with patch.object(chat_attachments, "MAX_RAW_TOTAL", 8000):
+            with self.assertRaises(ValueError):
+                build_chat_attachments([entry, entry], "openrouter")
 
     def test_invalid_images_rejected(self):
         with self.assertRaises(ValueError):
