@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.9-pebble"
+VERSION = "5.9.1-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -774,8 +774,8 @@ def start_training_data_collection():
 def respond_chat(data):
     content = str(data.get("message", "")).strip()
     attachments = data.get("attachments", [])
-    if not isinstance(attachments, list) or len(attachments) > 4:
-        raise ValueError("Maximal vier Anhänge pro Nachricht.")
+    if not isinstance(attachments, list) or len(attachments) > 10:
+        raise ValueError("Maximal zehn Anhänge pro Nachricht.")
     if (not content and not attachments) or len(content) > 20000:
         raise ValueError("Nachricht oder Anhang nötig (max. 20.000 Zeichen).")
     with LOCK:
@@ -961,7 +961,7 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
   <input id="chatFiles" type="file" style="display:none" multiple accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.pdf,.docx,.zip,.py,.js,.ts,.jsx,.tsx,.json,.jsonl,.xml,.txt,.md,.rst,.csv,.yml,.yaml,.html,.css,.sql,.toml,.ini,.cfg,.log,.rpt,.adm,.sh,.go,.rs,.c,.cpp,.java" onchange="onChatFilesPicked(this.files)">
   <div id="chatUploadPreviews" class="upload-previews hidden" aria-live="polite"></div>
   <div class="composer-shell"><button type="button" class="chat-attach-button" title="Bild oder Datei hinzufügen" aria-label="Bild oder Datei hinzufügen" onclick="$('chatFiles').click()">＋</button><textarea id="messageInput" rows="1" placeholder="Nachricht an deine KI ..." oninput="resizeComposer()" onkeydown="composerKey(event)"></textarea><button class="send" id="sendButton" onclick="sendMessage()" title="Senden">↑</button></div>
-  <div class="compose-note">＋ Bilder, PDF, DOCX, ZIP oder Code anhängen · max. 4 Dateien, 5 MB zusammen · Daten werden an den gewählten KI-Anbieter übertragen.</div>
+  <div class="compose-note">＋ Bilder, PDF, DOCX, ZIP oder Code anhängen · max. 10 Dateien, 25 MB zusammen · Daten werden an den gewählten KI-Anbieter übertragen.</div>
  </div>
  </div>
  <div id="knowledgeView" class="view hidden"><div class="scroll"><div class="section"><h2>Wissen & Lernen</h2><p>Gesprächsverlauf und Quellen werden automatisch als abrufbares Gedächtnis verwendet. Das ist <b>kein</b> Training neuronaler Gewichte.</p>
@@ -1013,9 +1013,14 @@ function showView(name){activeView=name;closeMenu();for(const n of ['chat','know
  $('screenTitle').firstChild.textContent=({chat:'Brigarde AI ',knowledge:'Wissen & Lernen ',files:'Projektdateien ',media:'Bilder & Vision '})[name];
  if(name==='knowledge')loadKnowledge();if(name==='files')refreshFiles();}
 
-const CHAT_MAX_FILES=4,CHAT_MAX_RAW=5000000;
+const CHAT_MAX_FILES=10,CHAT_MAX_RAW=25000000;
 const CHAT_EXTENSIONS=new Set(['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip','.py','.js','.ts','.jsx','.tsx','.json','.jsonl','.xml','.txt','.md','.rst','.csv','.yml','.yaml','.html','.css','.sql','.toml','.ini','.cfg','.log','.rpt','.adm','.sh','.go','.rs','.c','.cpp','.java','.hpp','.h']);
-function chatFileSizeLimit(file){const ext='.'+file.name.split('.').pop().toLowerCase();return ['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip'].includes(ext)?2000000:250000;}
+function chatFileSizeLimit(file){
+ const ext='.'+file.name.split('.').pop().toLowerCase();
+ if(['.png','.jpg','.jpeg','.webp'].includes(ext))return 8000000;
+ if(ext==='.pdf'||ext==='.docx'||ext==='.zip')return 10000000;
+ return 1000000;
+}
 function onChatFilesPicked(files){
  const selected=Array.from(files||[]);$('chatFiles').value='';
  if(busy)return;
@@ -1023,9 +1028,9 @@ function onChatFilesPicked(files){
  for(const f of selected){
   const ext='.'+f.name.split('.').pop().toLowerCase();
   if(!CHAT_EXTENSIONS.has(ext)){showToast('Dateityp nicht unterstützt: '+f.name,true);continue;}
-  if(chatAttachments.length>=CHAT_MAX_FILES){showToast('Maximal vier Anhänge.',true);break;}
+  if(chatAttachments.length>=CHAT_MAX_FILES){showToast('Maximal 10 Anhänge.',true);break;}
   if(f.size===0||f.size>chatFileSizeLimit(f)){showToast(f.name+': Datei zu groß oder leer.',true);continue;}
-  if(chatAttachments.reduce((sum,x)=>sum+x.size,0)+f.size>CHAT_MAX_RAW){showToast('Maximal 5 MB Anhänge insgesamt.',true);break;}
+  if(chatAttachments.reduce((sum,x)=>sum+x.size,0)+f.size>CHAT_MAX_RAW){showToast('Maximal 25 MB Anhänge insgesamt.',true);break;}
   chatAttachments.push(f);added++;
  }
  renderChatAttachments();
@@ -1034,10 +1039,14 @@ function onChatFilesPicked(files){
 function renderChatAttachments(){
  const view=$('chatUploadPreviews');if(!view)return;
  view.classList.toggle('hidden',chatAttachments.length===0);
+ const total=chatAttachments.reduce((sum,f)=>sum+f.size,0);
  view.innerHTML=chatAttachments.map((f,i)=>{
   const img=/\.(jpg|jpeg|png|webp)$/i.test(f.name)?'🖼️':'📎';
   return '<span class="upload-chip">'+img+' <span class="upload-chip-name" title="'+esc(f.name)+'">'+esc(f.name)+'</span><button type="button" aria-label="Anhang entfernen" onclick="removeChatAttachment('+i+')">×</button></span>';
  }).join('');
+ if(chatAttachments.length){
+  view.innerHTML+='<span class="upload-chip" aria-label="Upload-Auslastung">'+chatAttachments.length+'/'+CHAT_MAX_FILES+' Dateien · '+(total/1000000).toFixed(1)+' / 25 MB</span>';
+ }
 }
 function removeChatAttachment(index){if(busy)return;chatAttachments.splice(index,1);renderChatAttachments();}
 function clearChatAttachments(){chatAttachments=[];$('chatFiles').value='';renderChatAttachments();}
@@ -1382,7 +1391,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/logout":
             return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
         try:
-            value = self.parse_json(8_000_000 if route == "/api/chat" else 5_500_000 if route == "/api/dataset/import" else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
+            value = self.parse_json(35_000_000 if route == "/api/chat" else 5_500_000 if route == "/api/dataset/import" else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
             if route == "/api/dataset/import":
                 from studio_addons import import_public_dataset
                 result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
