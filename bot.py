@@ -266,6 +266,32 @@ def initialize():
             updated_at TEXT NOT NULL
         );
         """)
+        # FTS5 indexes all imported knowledge, not just the newest 1,000 entries.
+        # If FTS5 is unavailable on the host, the LIKE fallback remains usable.
+        try:
+            exists = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_fts'").fetchone()
+            con.executescript("""
+            CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts
+                USING fts5(title, content, content='knowledge', content_rowid='id');
+            CREATE TRIGGER IF NOT EXISTS knowledge_ai AFTER INSERT ON knowledge BEGIN
+                INSERT INTO knowledge_fts(rowid,title,content)
+                VALUES(new.id,new.title,new.content);
+            END;
+            CREATE TRIGGER IF NOT EXISTS knowledge_ad AFTER DELETE ON knowledge BEGIN
+                INSERT INTO knowledge_fts(knowledge_fts,rowid,title,content)
+                VALUES('delete',old.id,old.title,old.content);
+            END;
+            CREATE TRIGGER IF NOT EXISTS knowledge_au AFTER UPDATE ON knowledge BEGIN
+                INSERT INTO knowledge_fts(knowledge_fts,rowid,title,content)
+                VALUES('delete',old.id,old.title,old.content);
+                INSERT INTO knowledge_fts(rowid,title,content)
+                VALUES(new.id,new.title,new.content);
+            END;
+            """)
+            if not exists:
+                con.execute("INSERT INTO knowledge_fts(knowledge_fts) VALUES('rebuild')")
+        except sqlite3.OperationalError:
+            pass
 
 
 def rows(query, params=()):
@@ -369,7 +395,27 @@ def relevant_memory(query, chat_id):
     if not words:
         return ""
     found = []
-    notes = rows("SELECT title,content,source,source_url FROM knowledge ORDER BY updated_at DESC LIMIT 1000")
+    # FTS5 finds matches among *all* imported entries without loading all texts.
+    terms = [w.replace('"', '') for w in words[:8] if len(w) >= 3]
+    notes = []
+    if terms:
+        try:
+            fts = " OR ".join('"' + w + '"*' for w in terms)
+            notes = rows(
+                "SELECT k.title,k.content,k.source,k.source_url "
+                "FROM knowledge_fts JOIN knowledge k ON k.id=knowledge_fts.rowid "
+                "WHERE knowledge_fts MATCH ? ORDER BY bm25(knowledge_fts) LIMIT 220",
+                (fts,))
+        except sqlite3.OperationalError:
+            pass
+    if not notes:
+        terms = terms[:5]
+        if terms:
+            clauses = " OR ".join("(title LIKE ? OR content LIKE ?)" for _ in terms)
+            params = tuple(t for w in terms for t in ("%" + w + "%", "%" + w + "%"))
+            notes = rows(
+                "SELECT title,content,source,source_url FROM knowledge WHERE " + clauses +
+                " ORDER BY id DESC LIMIT 220", params)
     for note in notes:
         value = note["title"] + " " + note["content"]
         score = score_text(value, words) + score_text(note["title"], words) * 3
