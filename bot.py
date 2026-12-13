@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.8-pebble"
+VERSION = "5.8.1-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
