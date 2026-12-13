@@ -215,3 +215,49 @@ Tests (ohne GPU und ohne echte API-Anfragen):
 ```bash
 python -m unittest -v test_pebble test_learning_pipeline
 ```
+
+
+## v5.7 – Öffentliche Daten und KI-Bilder
+
+### Öffentliches ZIP importieren
+
+Das separat bereitgestellte **Brigarde_AI_Public_Training_Data.zip** enthält:
+- 367 Wissensabschnitte aus der Python-3.13-Sprachreferenz (Python Software Foundation, PSF-2.0).
+- 141 maschinell abgeleitete Frage-Antwort-Beispiele (noch nicht manuell geprüft).
+- manifest.json, knowledge.jsonl, sft_examples.jsonl, LICENSE_PYTHON_SOURCE.txt, Quellen und Anleitung.
+
+Dies ist ein **kleines Starterpaket**, nicht die Gesamtheit öffentlicher Trainingsdaten. Öffentlich verfügbare Daten unterliegen unterschiedlichen Lizenzen.
+
+Nach Git Pull und Neustart von PebbleHost: **Wissen & Lernen → Datensatz-ZIP importieren**. Wähle die ZIP-Datei und tippe auf **Datensatz-ZIP importieren**. Sofort abrufbares Wissensmaterial wird in der SQLite-Datenbank gespeichert. Die Trainingsbeispiele werden getrennt unter Brigarde_AI_Data/training/imported_examples.jsonl gespeichert; ein zweiter Import legt keine Duplikate an. Du kannst diese Datei in der Oberfläche herunterladen.
+
+Der Import akzeptiert nur klar deklarierte JSONL-Felder und führt keinerlei ZIP-Skripte aus. Max. 4 MB ZIP, 2000 Wissensabschnitte, 1000 Trainingsbeispiele.
+
+**Wichtig:** Das Importieren trainiert **nicht** das neuronale Modell. Die optionalen Trainingsbeispiele sind noch nicht bewertet. Für tatsächliches Fine-Tuning nutze train_gpu.py auf einem separaten GPU-Rechner. Für das Python-Dokumentationsformat sind source=python_docs_psf, license=PSF-2.0 und public_documentation=true erforderlich.
+
+### Bilder erkennen
+
+Unter **Bilder & KI-Vision** kannst du ein PNG/JPG/WebP (max. 3 MB) auswählen. Wähle ein geeignetes OpenRouter-Vision-Modell (Vorschlag: google/gemini-3-flash-preview), schreibe die Frage und tippe auf **Bild analysieren**. Das Bild geht über die OpenRouter-API an dieses Modell. Modell- und Anbieterunterstützung erforderlich.
+
+### Bilder generieren
+
+Im selben Menü Modell (Vorschlag: bytedance-seed/seedream-4.5), Bildbeschreibung und Format eingeben. **Bild generieren** und die mögliche Abrechnung bestätigen. **Bild speichern** lädt das fertige Bild herunter. Die Implementierung nutzt die offizielle OpenRouter Images API POST /api/v1/images mit response_format=b64_json.
+
+Die API kann Geld kosten. Das sind externe Bildmodelle, kein eigenes Bildmodell von Brigarde AI.
+
+### PebbleHost-Installation
+
+1. **Git Pull** ausführen, anschließend Server neu starten.
+2. In der Konsole muss **v5.7-pebble** stehen.
+3. Wichtig: bot.py und studio_addons.py müssen beide vorhanden sein.
+4. Im Browser die Brigarde-AI-Seite neu laden und in den Einstellungen OpenRouter mit API-Key auswählen.
+5. Die beiden neuen Bereiche nutzen.
+
+Bei ModuleNotFoundError: studio_addons: Prüfe, ob studio_addons.py im gleichen Ordner wie bot.py liegt. Für Bilderkennung brauchst du ein Vision-Modell; für Bilderstellung ein Image-API-Modell. Die Live-API-Aufrufe konnten ohne deinen privaten Key noch nicht geprüft werden.
+
+**Sicherheit:** Deine aktuelle direkte Serveradresse ist HTTP. Vor der Übertragung von Bildern oder API-Keys einen HTTPS-Reverse-Proxy / eine HTTPS-Domain einrichten, sonst können Daten abgefangen werden. Bilder werden nicht automatisch als Trainingsdaten gespeichert.
+
+**Tests:** python -m unittest -v test_pebble test_learning_pipeline test_studio_addons
+
+Offizielle API-Dokumentation:
+https://openrouter.ai/docs/guides/overview/multimodal/image-generation
+https://openrouter.ai/docs/guides/overview/multimodal/image-understanding
