@@ -1063,7 +1063,20 @@ async function createGeneratedImage(){
  const status=$('imageStatus');status.textContent='Bild wird erzeugt …';lastGeneratedImage='';
  try{const r=await request('/api/image/generate',{model:$('imageModel').value.trim(),prompt,aspect:$('imageAspect').value});
   lastGeneratedImage=r.image;$('generatedPreview').src=r.image;$('generatedPreview').classList.remove('hidden');
-  status.textContent='Bild fertig ('+r.model+')'+(typeof r.cost==='number'?' · API-Kosten: const res=await fetch(path,{headers:{'X-Brigarde-Token':AUTH}});if(!res.ok){const obj=await res.json();throw Error(obj.error||res.status)}let blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+  status.textContent='Bild fertig ('+r.model+')'+(typeof r.cost==='number'?' · API-Kosten: $'+r.cost.toFixed(4):'');
+ }catch(e){status.textContent='Fehler: '+e.message;showToast(e.message,true);}
+}
+function downloadGeneratedImage(){
+ if(!lastGeneratedImage)return showToast('Erstelle zuerst ein Bild.',true);
+ const ext=lastGeneratedImage.startsWith('data:image/jpeg')?'jpg':lastGeneratedImage.startsWith('data:image/webp')?'webp':'png';
+ const a=document.createElement('a');a.href=lastGeneratedImage;a.download='brigarde-ai-bild.'+ext;document.body.appendChild(a);a.click();a.remove();
+}
+async function secureDownload(path,filename){
+ const res=await fetch(path,{headers:{'X-Brigarde-Token':AUTH}});
+ if(!res.ok){const obj=await res.json();throw Error(obj.error||res.status)}
+ let blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
 async function exportTraining(){try{await secureDownload('/api/export','brigarde_own_data.jsonl');showToast('Eigene Daten exportiert (noch kein Training)');}catch(e){showToast(e.message,true)}}
 async function downloadBackup(){try{await secureDownload('/api/backup','brigarde_studio_backup.zip');showToast('Backup gespeichert');}catch(e){showToast(e.message,true)}}
 async function refreshFilesSilently(){try{const data=await request('/api/files');$('filesList').innerHTML=data.files.length?data.files.map(f=>`<div class="file-row" data-open-file="${esc(f.path)}"><span>▣ ${esc(f.path)}</span><span class="tiny">${f.size} Bytes</span></div>`).join(''):'<span class="muted">Noch keine Dateien. Erstelle eine Datei oder frage die KI nach einem Programm.</span>';}catch(e){}}
