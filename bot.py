@@ -981,7 +981,9 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <h3>Gespeichertes Wissen</h3><div id="knowledgeList"></div></div></div></div>
  <div id="mediaView" class="view hidden"><div class="scroll"><div class="section"><h2>Bilder & KI-Vision</h2><p>Nutze OpenRouter-Modelle, die Bilder verstehen oder erstellen können. Bilddaten werden an den gewählten Modellanbieter gesendet. <b>Auf HTTP können Fotos und Schlüssel abgefangen werden – HTTPS einrichten!</b> Bildgenerierung kann kostenpflichtig sein.</p>
  <div class="panel"><h3>Bild erkennen / analysieren</h3><label for="visionModel">Vision-Modell (OpenRouter)</label><input id="visionModel" value="google/gemini-3-flash-preview"><label for="visionFile">Bild hochladen (JPG, PNG, WebP – max. 3 MB)</label><input id="visionFile" type="file" accept="image/png,image/jpeg,image/webp"><label for="visionPrompt">Was soll die KI erkennen?</label><textarea class="big" id="visionPrompt">Beschreibe dieses Bild präzise auf Deutsch und lies vorhandenen Text.</textarea><button class="btn primary" onclick="analyzeUploadedImage()">Bild analysieren</button><div id="visionStatus" class="tiny"></div><img id="visionPreview" alt="Ausgewähltes Bild" class="hidden" style="max-width:100%;max-height:300px;object-fit:contain;display:block;margin-top:12px;border-radius:12px"><div id="visionAnswer" style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin-top:14px"></div></div>
- <div class="panel"><h3>Bild generieren</h3><label for="imageModel">Bildmodell (OpenRouter)</label><input id="imageModel" value="bytedance-seed/seedream-4.5"><label for="imagePrompt">Bildbeschreibung</label><textarea class="big" id="imagePrompt" placeholder="Ein realistischer Sonnenuntergang über einer Küstenstadt ..."></textarea><label for="imageAspect">Seitenverhältnis</label><select id="imageAspect"><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select><div class="btnrow"><button class="btn primary" onclick="createGeneratedImage()">Bild generieren</button><button class="btn" onclick="downloadGeneratedImage()">Bild speichern</button></div><div id="imageStatus" class="tiny">Hinweis: Viele Bildmodelle kosten Guthaben.</div><img id="generatedPreview" alt="Generiertes Bild" class="hidden" style="max-width:100%;max-height:680px;object-fit:contain;display:block;margin-top:14px;border-radius:12px"></div></div></div>
+ <div class="panel"><h3>Bild generieren</h3><label for="imageModel">Bildmodell-Auswahl</label><select id="imageModel"><option value="auto" selected>Automatisch durch Brigarde AI (kein Modell eintragen)</option><option value="bytedance-seed/seedream-4.5">Seedream 4.5 manuell (kostenpflichtig)</option></select>
+ <label style="display:flex;align-items:center;gap:8px"><input id="allowPaidImages" type="checkbox" style="width:auto" />Kostenpflichtige Bildgenerierung erlauben (nur für diese Anfrage)</label>
+ <div class="tiny">Brigarde AI prüft zuerst, ob dein Chatmodell Bilder erzeugen kann, danach kostenlose Bildmodelle. Falls keine kostenlose Möglichkeit besteht, erfolgt ein kostenpflichtiger Aufruf nur mit deinem Häkchen und zusätzlicher Bestätigung. Es wird derselbe OpenRouter-Key verwendet.</div><label for="imagePrompt">Bildbeschreibung</label><textarea class="big" id="imagePrompt" placeholder="Ein realistischer Sonnenuntergang über einer Küstenstadt ..."></textarea><label for="imageAspect">Seitenverhältnis</label><select id="imageAspect"><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select><div class="btnrow"><button class="btn primary" onclick="createGeneratedImage()">Bild generieren</button><button class="btn" onclick="downloadGeneratedImage()">Bild speichern</button></div><div id="imageStatus" class="tiny">Hinweis: Viele Bildmodelle kosten Guthaben.</div><img id="generatedPreview" alt="Generiertes Bild" class="hidden" style="max-width:100%;max-height:680px;object-fit:contain;display:block;margin-top:14px;border-radius:12px"></div></div></div>
  <div id="filesView" class="view hidden"><div class="scroll"><div class="section"><h2>Projektdateien</h2><p>Die KI kann Dateien vorschlagen. Du bestätigst jede Änderung. Projektdateien liegen auf deinem PebbleHost-Server. Keine direkte Python-Ausführung.</p>
  <div class="panel"><div class="btnrow"><button class="btn" onclick="refreshFiles()">↻ Dateien laden</button><button class="btn primary" onclick="createFile()">✚ Neue Datei</button></div><div id="filesList" class="tiny">Noch keine Dateien.</div></div>
  <div id="editorPanel" class="panel hidden"><h3>Datei bearbeiten</h3><label>Dateipfad im Projektordner</label><input id="filePath"><label>Inhalt</label><textarea id="fileContent" class="editor" spellcheck="false"></textarea><div class="btnrow"><button class="btn primary" onclick="saveFile()">Datei speichern</button><button class="btn" onclick="downloadFile()">↓ Herunterladen</button><button class="btn danger" onclick="runFile()">✓ Python-Syntax prüfen</button></div><pre id="runOutput" class="tiny" style="white-space:pre-wrap"></pre></div>
@@ -1245,9 +1247,10 @@ async function analyzeUploadedImage(){
 }
 async function createGeneratedImage(){
  const prompt=$('imagePrompt').value.trim();if(prompt.length<3)return showToast('Bildbeschreibung eingeben.',true);
- if(!confirm('Mit diesem Bildmodell können API-Kosten entstehen. Bild jetzt generieren?'))return;
+ const allowPaid=$('allowPaidImages').checked;
+ if(allowPaid&&!confirm('Ein kostenpflichtiges Bildmodell darf verwendet werden. Die tatsächlichen API-Kosten hängen vom Modell ab. Bild jetzt generieren?'))return;
  const status=$('imageStatus');status.textContent='Bild wird erzeugt …';lastGeneratedImage='';
- try{const r=await request('/api/image/generate',{model:$('imageModel').value.trim(),prompt,aspect:$('imageAspect').value});
+ try{const r=await request('/api/image/generate',{model:$('imageModel').value,allow_paid:allowPaid,prompt,aspect:$('imageAspect').value});
   lastGeneratedImage=r.image;$('generatedPreview').src=r.image;$('generatedPreview').classList.remove('hidden');
   status.textContent='Bild fertig ('+r.model+')'+(typeof r.cost==='number'?' · API-Kosten: $'+r.cost.toFixed(4):'');
  }catch(e){status.textContent='Fehler: '+e.message;showToast(e.message,true);}
@@ -1536,12 +1539,13 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/image/generate":
                 from studio_addons import generate_image
                 with LOCK:
-                    provider, api_key = RUNTIME.provider, RUNTIME.api_key
+                    provider, api_key, chat_model = RUNTIME.provider, RUNTIME.api_key, RUNTIME.model
                 if provider != "openrouter":
-                    raise ValueError("Für Bildgenerierung bitte OpenRouter auswählen.")
+                    raise ValueError("Automatische Bildgenerierung benötigt derzeit OpenRouter oder einen späteren eigenen GPU-Dienst.")
                 return self.json_response(generate_image(
-                    api_key, value.get("model", "bytedance-seed/seedream-4.5"),
-                    value.get("prompt", ""), value.get("aspect", "1:1")))
+                    api_key, value.get("model", "auto"),
+                    value.get("prompt", ""), value.get("aspect", "1:1"),
+                    chat_model=chat_model, allow_paid=value.get("allow_paid") is True))
             if route == "/api/settings":
                 return self.json_response(RUNTIME.change(value))
             if route == "/api/chat":
