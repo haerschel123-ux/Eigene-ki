@@ -261,3 +261,20 @@ Bei ModuleNotFoundError: studio_addons: Prüfe, ob studio_addons.py im gleichen 
 Offizielle API-Dokumentation:
 https://openrouter.ai/docs/guides/overview/multimodal/image-generation
 https://openrouter.ai/docs/guides/overview/multimodal/image-understanding
+
+## v5.8 – Große, legal lizenzierte Trainingsdaten-Sammlung
+
+Für Brigarde AI steht in der ChatGPT-Unterhaltung eine Download-Sammlung mit **32 einzelnen Import-ZIPs** bereit:
+- 14 Python-ZIPs (Python-Standardbibliothek und Python-Sprachreferenz, PSF-2.0)
+- 4 TypeScript/JavaScript-API-ZIPs (Apache-2.0)
+- 14 Go-Standardbibliothek-ZIPs (BSD-3-Clause)
+
+**18.251 Wissenseinträge und 12.051 automatisch abgeleitete Frage-Antwort-Beispiele**. Die Beispiele sind nicht unabhängig qualitätsgeprüft, und die Anzahl allein garantiert keine guten Modellantworten.
+
+**Import:** Sammelarchiv auf Handy/PC **entpacken**. Dann in deiner KI unter Wissen & Lernen → Datensatz-ZIP importieren jedes einzelne kleine ZIP auswählen und importieren. Ein einzelnes Import-ZIP ist deutlich kleiner als 4 MB. Die Importfunktion prüft jetzt die Quellen-Lizenzen PSF-2.0, Apache-2.0, BSD-3-Clause, CC0 und MIT. Lizenz und Herkunft sind in jedem Datensatz enthalten. Der ZIP-Importer führt keine Programme aus.
+
+Die Datei **Brigarde_AI_12051_SFT_Trainingsbeispiele.zip** enthält zusätzlich alle SFT-Beispiele als eine gemeinsame JSONL-Datei (nach Entpacken). Sie ist **für einen separaten GPU-Trainingsrechner**, nicht für den ZIP-Importer der Weboberfläche.
+
+Vollständige Trainingsdaten anderer kommerzieller Modelle kann ein OpenRouter-Token nicht auslesen. Große öffentliche Datensätze wie The Stack umfassen mehrere TB und wurden hier nicht vollständig gespiegelt.
+
+Ein Import erweitert die Wissensdatenbank, **nicht** das trainierte neuronale Modell. Die zusätzliche LoRA-Trainingsdatei train_gpu.py läuft ausschließlich auf geeigneter GPU-Hardware und nicht auf PebbleHost Shared Hosting. Bei diesem experimentellen Datenmaterial sollten die automatisch konstruierten Beispiele vor echtem Training geprüft und ggf. bereinigt werden.
