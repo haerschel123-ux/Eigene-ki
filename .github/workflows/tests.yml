@@ -14,8 +14,8 @@ jobs:
         with:
           python-version: '3.11'
       - name: Python syntax check
-        run: python -m py_compile bot.py studio_addons.py learning_pipeline.py train_gpu.py
+        run: python -m py_compile bot.py studio_addons.py learning_pipeline.py train_gpu.py chat_attachments.py
       - name: Browser JavaScript syntax check
         run: python check_frontend.py
       - name: Offline unit tests (no API keys)
-        run: python -m unittest -v test_pebble test_learning_pipeline test_studio_addons
+        run: python -m unittest -v test_pebble test_learning_pipeline test_studio_addons test_chat_attachments
