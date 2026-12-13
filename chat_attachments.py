@@ -148,8 +148,8 @@ def build_chat_attachments(items, provider):
             if len(raw) > MAX_ONE_IMAGE:
                 raise ValueError("Bilder dürfen maximal 8 MB groß sein.")
             valid_magic = (
-                (mime == "image/png" and raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
-                or (mime == "image/jpeg" and raw.startswith(b"\\xff\\xd8\\xff"))
+                (mime == "image/png" and raw.startswith(b"\x89PNG\r\n\x1a\n"))
+                or (mime == "image/jpeg" and raw.startswith(b"\xff\xd8\xff"))
                 or (mime == "image/webp" and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP")
             )
             if not valid_magic:
