@@ -44,6 +44,38 @@ class ExtrasTests(unittest.TestCase):
         self.assertEqual((first["knowledge_added"], first["examples_added"]), (1, 1))
         self.assertEqual((again["knowledge_added"], again["examples_added"]), (0, 0))
 
+    def test_import_additional_document_licenses(self):
+        for license_id, source_id in [
+            ("Apache-2.0", "typescript_docs_apache"),
+            ("BSD-3-Clause", "go_docs_bsd"),
+        ]:
+            with self.subTest(license=license_id):
+                manifest = {"license": license_id, "training_not_performed": True}
+                note = {
+                    "id": "test-license-" + license_id.replace(".", "-"),
+                    "title": license_id + " test",
+                    "content": "This is a permissively licensed API documentation passage used to validate import behavior and provenance.",
+                    "source_url": "https://example.org/" + license_id,
+                    "license": license_id,
+                }
+                example = {
+                    "messages": [
+                        {"role": "user", "content": "Explain a public API."},
+                        {"role": "assistant", "content": "A public API describes callable programming operations and their documented usage."},
+                    ],
+                    "meta": {"id": note["id"], "source": source_id,
+                             "license": license_id, "public_documentation": True},
+                }
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as archive:
+                    archive.writestr("manifest.json", json.dumps(manifest))
+                    archive.writestr("knowledge.jsonl", json.dumps(note))
+                    archive.writestr("sft_examples.jsonl", json.dumps(example))
+                payload = base64.b64encode(buf.getvalue()).decode()
+                result = addon.import_public_dataset(payload, self.db, self.base / "training")
+                self.assertEqual(result["knowledge_added"], 1)
+                self.assertEqual(result["examples_added"], 1)
+
     def test_reject_invalid_zip(self):
         with self.assertRaises(ValueError):
             addon.import_public_dataset("not-base64", self.db, self.base)
