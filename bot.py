@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.9.2-pebble"
+VERSION = "6.0-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -1311,6 +1311,12 @@ class Handler(BaseHTTPRequestHandler):
                     state = PROGRESS_STATE.get(request_id)
                     return self.json_response({"stage": state["stage"], "detail": state["detail"]}
                                               if state else {"stage": "Anfrage wird gesendet", "detail": "Warte auf den lokalen Server."})
+            if route == "/api/dataset/session/status":
+                from dataset_uploads import get_status
+                return self.json_response(get_status(query.get("id", [""])[0]))
+            if route == "/api/dataset/history":
+                from dataset_uploads import import_history
+                return self.json_response({"items": import_history(BASE_DIR)})
             if route == "/api/stats":
                 return self.json_response(stats())
             if route == "/api/chats":
@@ -1390,8 +1396,31 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/api/logout":
             return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
+        if route == "/api/dataset/session/chunk":
+            from dataset_uploads import append_chunk, CHUNK_BYTES
+            try:
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/octet-stream":
+                    raise ValueError("Upload erfordert application/octet-stream.")
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= CHUNK_BYTES:
+                    raise ValueError("Ein Upload-Teil darf höchstens 512 KB groß sein.")
+                ident = self.headers.get("X-Upload-ID", "")
+                offset = int(self.headers.get("X-Upload-Offset", "-1"))
+                chunk = self.rfile.read(length)
+                if len(chunk) != length:
+                    raise ValueError("Dateiübertragung wurde unterbrochen.")
+                return self.json_response(append_chunk(ident, offset, chunk))
+            except (ValueError, TypeError, OSError) as exc:
+                return self.json_response({"error": str(exc)}, 400)
         try:
             value = self.parse_json(35_000_000 if route in ("/api/chat", "/api/dataset/import") else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
+            if route == "/api/dataset/session/start":
+                from dataset_uploads import start_upload
+                return self.json_response(start_upload(BASE_DIR, value.get("name"), value.get("size")))
+            if route == "/api/dataset/session/finish":
+                from dataset_uploads import finish_upload
+                return self.json_response(finish_upload(
+                    value.get("id"), BASE_DIR, DB_PATH, BASE_DIR / "training"))
             if route == "/api/dataset/import":
                 from studio_addons import import_public_dataset
                 result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
