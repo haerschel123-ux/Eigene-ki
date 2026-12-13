@@ -958,7 +958,7 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <div id="statusRibbon" class="status-ribbon hidden" role="status" aria-live="polite"><span class="pulse-pin"></span><span id="ribbonStage" class="status-stage">KI bearbeitet deine Anfrage</span><span id="ribbonElapsed" class="status-time">00:00</span></div>
  <div id="chatView" class="view"><div id="chatScroll" class="scroll"><div id="messages"></div></div><div id="pendingContainer" style="max-width:850px;width:100%;margin:auto;padding:0 18px"></div>
   <div class="composer">
-  <input id="chatFiles" type="file" style="display:none" multiple accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.pdf,.docx,.zip,.py,.js,.ts,.jsx,.tsx,.json,.jsonl,.xml,.txt,.md,.rst,.csv,.yml,.yaml,.html,.css,.sql,.toml,.ini,.cfg,.log,.sh,.go,.rs,.c,.cpp,.java" onchange="onChatFilesPicked(this.files)">
+  <input id="chatFiles" type="file" style="display:none" multiple accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.pdf,.docx,.zip,.py,.js,.ts,.jsx,.tsx,.json,.jsonl,.xml,.txt,.md,.rst,.csv,.yml,.yaml,.html,.css,.sql,.toml,.ini,.cfg,.log,.rpt,.adm,.sh,.go,.rs,.c,.cpp,.java" onchange="onChatFilesPicked(this.files)">
   <div id="chatUploadPreviews" class="upload-previews hidden" aria-live="polite"></div>
   <div class="composer-shell"><button type="button" class="chat-attach-button" title="Bild oder Datei hinzufügen" aria-label="Bild oder Datei hinzufügen" onclick="$('chatFiles').click()">＋</button><textarea id="messageInput" rows="1" placeholder="Nachricht an deine KI ..." oninput="resizeComposer()" onkeydown="composerKey(event)"></textarea><button class="send" id="sendButton" onclick="sendMessage()" title="Senden">↑</button></div>
   <div class="compose-note">＋ Bilder, PDF, DOCX, ZIP oder Code anhängen · max. 4 Dateien, 5 MB zusammen · Daten werden an den gewählten KI-Anbieter übertragen.</div>
@@ -1014,7 +1014,7 @@ function showView(name){activeView=name;closeMenu();for(const n of ['chat','know
  if(name==='knowledge')loadKnowledge();if(name==='files')refreshFiles();}
 
 const CHAT_MAX_FILES=4,CHAT_MAX_RAW=5000000;
-const CHAT_EXTENSIONS=new Set(['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip','.py','.js','.ts','.jsx','.tsx','.json','.jsonl','.xml','.txt','.md','.rst','.csv','.yml','.yaml','.html','.css','.sql','.toml','.ini','.cfg','.log','.sh','.go','.rs','.c','.cpp','.java','.hpp','.h']);
+const CHAT_EXTENSIONS=new Set(['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip','.py','.js','.ts','.jsx','.tsx','.json','.jsonl','.xml','.txt','.md','.rst','.csv','.yml','.yaml','.html','.css','.sql','.toml','.ini','.cfg','.log','.rpt','.adm','.sh','.go','.rs','.c','.cpp','.java','.hpp','.h']);
 function chatFileSizeLimit(file){const ext='.'+file.name.split('.').pop().toLowerCase();return ['.png','.jpg','.jpeg','.webp','.pdf','.docx','.zip'].includes(ext)?2000000:250000;}
 function onChatFilesPicked(files){
  const selected=Array.from(files||[]);$('chatFiles').value='';
