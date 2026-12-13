@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import json
 import tempfile
@@ -120,6 +121,34 @@ class PebbleTests(unittest.TestCase):
   with self.assertRaises(urllib.error.HTTPError) as error:
    self.open("/api/copy-key",{"pin":pin})
   self.assertEqual(error.exception.code,403)
+
+
+ def test_15_upload_image_and_text_in_chat(self):
+  mod.RUNTIME.change({"provider":"local","model":"test-local"})
+  json.load(self.open("/api/login",{"password":mod.access_password()}))
+  png=b"\\x89PNG\\r\\n\\x1a\\n"+b"\\x00"*100
+  image="data:image/png;base64,"+base64.b64encode(png).decode()
+  attachments=[
+   {"name":"bild.png","data":image},
+   {"name":"config.json","data":"data:application/json;base64,"+base64.b64encode(b'{"game":"DayZ"}').decode()},
+  ]
+  seen=[]
+  def fake_model(messages, allow_tools=True):
+   seen.append(messages)
+   return {"content":"Ich erkenne ein Bild und eine DayZ-Konfiguration."}
+  with patch.object(mod,"http_model",side_effect=fake_model):
+   result=json.load(self.open("/api/chat",{"message":"Analysiere meine Dateien","attachments":attachments}))
+  self.assertIn("DayZ",result["reply"])
+  self.assertEqual(len(seen),1)
+  last=seen[0][-1]["content"]
+  self.assertTrue(isinstance(last,list))
+  self.assertTrue(any(x.get("type")=="image_url" for x in last))
+  self.assertTrue(any("DayZ" in x.get("text","") for x in last))
+  history=json.load(self.open("/api/messages?id="+str(result["chat_id"])))
+  texts="\\n".join(x["content"] for x in history["messages"])
+  self.assertIn("bild.png",texts)
+  self.assertIn("config.json",texts)
+  self.assertNotIn(image,texts)
 
 
 if __name__ == "__main__":
