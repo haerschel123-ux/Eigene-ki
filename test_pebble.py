@@ -137,14 +137,14 @@ class PebbleTests(unittest.TestCase):
    seen.append(messages)
    return {"content":"Ich erkenne ein Bild und eine DayZ-Konfiguration."}
   with patch.object(mod,"http_model",side_effect=fake_model):
-   result=json.load(self.open("/api/chat",{"message":"Analysiere meine Dateien","attachments":attachments}))
+   result=json.load(self.open("/api/chat",{"message":"Analysiere meine Dateien","attachments":attachments},token=True))
   self.assertIn("DayZ",result["reply"])
   self.assertEqual(len(seen),1)
   last=seen[0][-1]["content"]
   self.assertTrue(isinstance(last,list))
   self.assertTrue(any(x.get("type")=="image_url" for x in last))
   self.assertTrue(any("DayZ" in x.get("text","") for x in last))
-  history=json.load(self.open("/api/messages?id="+str(result["chat_id"])))
+  history=json.load(self.open("/api/messages?id="+str(result["chat_id"]),token=True))
   texts="\n".join(x["content"] for x in history["messages"])
   self.assertIn("bild.png",texts)
   self.assertIn("config.json",texts)
