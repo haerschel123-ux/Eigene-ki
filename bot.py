@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.8.1-pebble"
+VERSION = "5.9-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -581,6 +581,16 @@ def http_model(messages, allow_tools=True):
                 "openai": "https://api.openai.com/v1/chat/completions",
                 "local": local_url}[provider]
     payload = {"model": model, "messages": messages, "temperature": 0.3}
+    contains_pdf = any(
+        item.get("type") == "file"
+        for msg in messages if msg.get("role") == "user" and isinstance(msg.get("content"), list)
+        for item in msg["content"] if isinstance(item, dict)
+    )
+    if contains_pdf:
+        if provider != "openrouter":
+            raise ValueError("PDFs im Chat benötigen OpenRouter.")
+        # Free PDF-to-Markdown processor instead of automatic paid OCR.
+        payload["plugins"] = [{"id": "file-parser", "pdf": {"engine": "cloudflare-ai"}}]
     if allow_tools:
         payload["tools"] = TOOLS
         payload["tool_choice"] = "auto"
@@ -626,7 +636,7 @@ def tool_result(name, args):
         return {"error": str(err)}
 
 
-def prepare_messages(chat_id, query):
+def prepare_messages(chat_id, query, attachment_parts=None):
     history = rows("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 20", (chat_id,))
     history.reverse()
     context = relevant_memory(query, chat_id)
@@ -638,6 +648,13 @@ def prepare_messages(chat_id, query):
     for message in history:
         if message["role"] in ("user", "assistant"):
             messages.append({"role": message["role"], "content": redact(message["content"][:15000])})
+    if attachment_parts:
+        if not messages or messages[-1]["role"] != "user":
+            raise ValueError("Anhang kann keiner Benutzer-Nachricht zugeordnet werden.")
+        # Use the original question, not the attachment names saved in chat history.
+        messages[-1]["content"] = [
+            {"type": "text", "text": query or "Analysiere die angehängten Dateien und erkläre sie auf Deutsch."}
+        ] + attachment_parts
     return messages
 
 
@@ -756,23 +773,34 @@ def start_training_data_collection():
 
 def respond_chat(data):
     content = str(data.get("message", "")).strip()
-    if not content or len(content) > 20000:
-        raise ValueError("Nachricht muss 1 bis 20.000 Zeichen haben.")
+    attachments = data.get("attachments", [])
+    if not isinstance(attachments, list) or len(attachments) > 4:
+        raise ValueError("Maximal vier Anhänge pro Nachricht.")
+    if (not content and not attachments) or len(content) > 20000:
+        raise ValueError("Nachricht oder Anhang nötig (max. 20.000 Zeichen).")
     with LOCK:
         if RUNTIME.provider != "local" and not RUNTIME.api_key:
             raise ValueError("Bitte zuerst den API-Key in den Einstellungen eingeben.")
-    chat_id = ensure_chat(data.get("chat_id"), content)
-    if training_command(content):
+        provider = RUNTIME.provider
+    # Validate uploads before inserting a chat message into the database.
+    from chat_attachments import build_chat_attachments
+    attachment_parts, attachment_names, _ = build_chat_attachments(attachments, provider)
+    with TASK_LOCK:
+        if data.get("chat_id") in PENDING:
+            raise ValueError("Zuerst die ausstehende Dateiaktion bestätigen oder ablehnen.")
+    chat_id = ensure_chat(data.get("chat_id"), content or "Anhänge analysieren")
+    if training_command(content) and not attachments:
         save_message(chat_id, "user", content)
         reply = start_training_data_collection()
         save_message(chat_id, "assistant", reply)
         return {"chat_id": chat_id, "reply": reply}
-    with TASK_LOCK:
-        if chat_id in PENDING:
-            raise ValueError("Zuerst die ausstehende Dateiaktion bestätigen oder ablehnen.")
-    progress_update("Kontext vorbereiten", "Chatverlauf, Wissen und Projektinformationen werden geladen.")
-    save_message(chat_id, "user", content)
-    messages = prepare_messages(chat_id, content)
+    progress_update("Kontext vorbereiten", "Chatverlauf, Wissen und angehängte Dateien werden geladen.")
+    displayed = content or "Bitte analysiere meine Anhänge."
+    if attachment_names:
+        displayed += "\n\n[Anhänge: " + ", ".join(attachment_names) + "]"
+    # Only filenames persist. Photo/PDF bytes and uploaded file text are not saved.
+    save_message(chat_id, "user", displayed)
+    messages = prepare_messages(chat_id, content or "Analysiere die angehängten Dateien.", attachment_parts)
     return advance_agent(chat_id, messages)
 
 
@@ -1303,7 +1331,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/logout":
             return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
         try:
-            value = self.parse_json(5_500_000 if route == "/api/dataset/import" else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
+            value = self.parse_json(8_000_000 if route == "/api/chat" else 5_500_000 if route == "/api/dataset/import" else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
             if route == "/api/dataset/import":
                 from studio_addons import import_public_dataset
                 result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
