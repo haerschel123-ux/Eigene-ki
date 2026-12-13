@@ -310,10 +310,82 @@ def analyze_image(api_key, model, prompt, data_url):
     return {"analysis": content[:16000], "model": model}
 
 
-def generate_image(api_key, model, prompt, aspect="1:1"):
+def image_models_catalog(api_key):
+    """Fetch current Image API catalog; model slugs change over time."""
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/images/models",
+        headers={"Authorization": "Bearer " + api_key,
+                 "Accept": "application/json", "User-Agent": "BrigardeAI/6.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            payload = json.loads(response.read(5_000_001).decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError, UnicodeError):
+        raise RuntimeError("Die OpenRouter-Bildmodellliste ist nicht erreichbar.") from None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        raise RuntimeError("Der Bildmodell-Katalog hat ein ungültiges Format.")
+    return [item for item in data if isinstance(item, dict)
+            and isinstance(item.get("id"), str) and len(item["id"]) <= 140]
+
+
+def _accepts_aspect(model, aspect):
+    param = (model.get("supported_parameters") or {}).get("aspect_ratio")
+    if not param:
+        return aspect == "1:1"
+    if not isinstance(param, dict):
+        return aspect == "1:1"
+    choices = param.get("values")
+    return not isinstance(choices, list) or aspect in choices
+
+
+def choose_image_model(api_key, requested, chat_model, paid_allowed, aspect, catalog=None):
+    """No separate image model field is required in the Brigarde UI.
+
+    Prefer user's chat model if image output capable, otherwise a free
+    image model. A paid fallback requires an explicit user opt-in.
+    """
+    if catalog is None:
+        catalog = image_models_catalog(api_key)
+    by_id = {entry["id"]: entry for entry in catalog}
+    if requested not in ("auto", "", None):
+        entry = by_id.get(requested)
+        if not entry:
+            raise ValueError("Das ausgewählte Bildmodell steht nicht mehr im Katalog.")
+        if not _accepts_aspect(entry, aspect):
+            raise ValueError("Dieses Bildmodell unterstützt das Seitenverhältnis nicht.")
+        if not requested.endswith(":free") and not paid_allowed:
+            raise ValueError("Kostenpflichtige Bildgenerierung zuerst ausdrücklich aktivieren.")
+        return requested
+    if isinstance(chat_model, str) and chat_model in by_id:
+        if (paid_allowed or chat_model.endswith(":free")) and _accepts_aspect(by_id[chat_model], aspect):
+            return chat_model
+    free = sorted(entry["id"] for entry in catalog
+                  if entry["id"].endswith(":free") and _accepts_aspect(entry, aspect))
+    if free:
+        return free[0]
+    if not paid_allowed:
+        raise ValueError(
+            "Aktuell ist kein kostenloses Bildmodell für dieses Format verfügbar. "
+            "Du kannst die kostenpflichtige Bildgenerierung ausdrücklich erlauben "
+            "oder später einen eigenen GPU-Bildserver verbinden."
+        )
+    # Prefer a known general-purpose text-to-image model only if it exists
+    # in the current live catalog, rather than relying on an outdated slug.
+    preferred = ("bytedance-seed/seedream-4.5", "google/gemini-2.5-flash-image")
+    for ident in preferred:
+        if ident in by_id and _accepts_aspect(by_id[ident], aspect):
+            return ident
+    eligible = sorted(entry["id"] for entry in catalog if _accepts_aspect(entry, aspect))
+    if eligible:
+        return eligible[0]
+    raise ValueError("Kein derzeitiges Bildmodell unterstützt das gewünschte Format.")
+
+
+def generate_image(api_key, model, prompt, aspect="1:1", chat_model=None, allow_paid=False):
     if not api_key or not api_key.startswith("sk-or-"):
         raise ValueError("Für Bildgenerierung brauchst du einen OpenRouter-Key.")
-    if not isinstance(model, str) or not re.fullmatch(r"[\w./:@-]{3,140}", model):
+    if not isinstance(model, str) or not re.fullmatch(r"[\w./:@-]{0,140}", model):
         raise ValueError("Ungültiges Bildmodell.")
     if not isinstance(prompt, str) or not 3 <= len(prompt) <= 3000:
         raise ValueError("Bitte eine Bildbeschreibung eingeben.")
@@ -322,7 +394,10 @@ def generate_image(api_key, model, prompt, aspect="1:1"):
     if not MEDIA_LOCK.acquire(blocking=False):
         raise RuntimeError("Eine Bildgenerierung läuft bereits.")
     try:
-        payload = {"model": model, "prompt": prompt, "response_format": "b64_json", "aspect_ratio": aspect, "n": 1}
+        chosen = choose_image_model(api_key, model, chat_model, allow_paid, aspect)
+        payload = {"model": chosen, "prompt": prompt, "response_format": "b64_json", "n": 1}
+        if aspect != "1:1":
+            payload["aspect_ratio"] = aspect
         response = _post_json("https://openrouter.ai/api/v1/images", payload, api_key, timeout=160, limit=11_000_000)
         data = response.get("data") or []
         if not data or not isinstance(data[0], dict):
@@ -341,6 +416,7 @@ def generate_image(api_key, model, prompt, aspect="1:1"):
         if len(raw) > 6_000_000:
             raise RuntimeError("Bild übersteigt 6 MB.")
         return {"image": "data:" + mime + ";base64," + encoded,
-                "model": model, "cost": (response.get("usage") or {}).get("cost")}
+                "model": chosen, "automatic": model in ("auto", "", None),
+                "cost": (response.get("usage") or {}).get("cost")}
     finally:
         MEDIA_LOCK.release()
