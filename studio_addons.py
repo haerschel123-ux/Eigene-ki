@@ -14,15 +14,16 @@ import zipfile
 from pathlib import Path
 
 MAX_ZIP_BYTES = 25_000_000
+MAX_STREAMED_ZIP_BYTES = 100_000_000
 MAX_ZIP_BASE64_CHARS = 34_000_000
 MAX_IMAGE_BYTES = 3_000_000
-MAX_BUNDLE_PACKAGES = 64
-MAX_OUTER_ENTRIES = 256
-MAX_OUTER_UNPACKED_BYTES = 27_000_000
+MAX_BUNDLE_PACKAGES = 128
+MAX_OUTER_ENTRIES = 512
+MAX_OUTER_UNPACKED_BYTES = 110_000_000
 MAX_SINGLE_PACK_UNPACKED_BYTES = 8_000_000
-MAX_TOTAL_DATA_UNPACKED_BYTES = 40_000_000
-MAX_DATASET_NOTES = 40_000
-MAX_DATASET_EXAMPLES = 30_000
+MAX_TOTAL_DATA_UNPACKED_BYTES = 150_000_000
+MAX_DATASET_NOTES = 100_000
+MAX_DATASET_EXAMPLES = 100_000
 MEDIA_LOCK = threading.BoundedSemaphore(1)
 DATASET_IMPORT_LOCK = threading.RLock()
 ALLOWED_LICENSES = {"PSF-2.0", "CC0-1.0", "MIT", "Apache-2.0", "BSD-3-Clause"}
@@ -122,6 +123,26 @@ def import_public_dataset(zip_base64, db_path, storage_dir):
     except (ValueError, zipfile.BadZipFile, OverflowError):
         raise ValueError("Ungültige ZIP-Datei.") from None
 
+    return _import_archive(outer, db_path, storage_dir)
+
+
+def import_public_dataset_file(path, db_path, storage_dir, progress=None):
+    """Import a ZIP from disk without decoding it into a huge base64 request.
+
+    Uploaded bytes have already been checked and streamed into a temporary
+    server-side file. Only a bounded amount of each nested ZIP is in memory.
+    """
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size <= 0 or path.stat().st_size > MAX_STREAMED_ZIP_BYTES:
+        raise ValueError("Trainingsdaten-ZIP darf maximal 100 MB groß sein.")
+    try:
+        archive = zipfile.ZipFile(path)
+    except (ValueError, zipfile.BadZipFile, OverflowError):
+        raise ValueError("Ungültige Datensatz-ZIP-Datei.") from None
+    return _import_archive(archive, db_path, storage_dir, progress=progress)
+
+
+def _import_archive(outer, db_path, storage_dir, progress=None):
     with DATASET_IMPORT_LOCK, outer:
         entries = outer.infolist()
         if len(entries) > MAX_OUTER_ENTRIES:
@@ -139,8 +160,8 @@ def import_public_dataset(zip_base64, db_path, storage_dir):
             raise ValueError("ZIP enthält weder einen Datensatz noch einzelne Datensatz-ZIPs.")
         if len(children) > MAX_BUNDLE_PACKAGES:
             raise ValueError("Sammel-ZIP enthält zu viele Unterpakete (maximal 64).")
-        if any(item.file_size > 4_000_000 for item in children):
-            raise ValueError("Ein Unterpaket ist größer als 4 MB.")
+        if any(item.file_size > 15_000_000 for item in children):
+            raise ValueError("Ein Unterpaket ist größer als 15 MB.")
         total_unpacked = 0
         total_notes = 0
         total_examples = 0
@@ -193,6 +214,13 @@ def import_public_dataset(zip_base64, db_path, storage_dir):
                     stream.write(json.dumps(item, ensure_ascii=False) + "\n")
                     examples_added += 1
             imported_packages += 1
+            if progress:
+                progress({
+                    "packages_imported": imported_packages,
+                    "packages_total": 1 if is_single else len(children),
+                    "knowledge_added": knowledge_added,
+                    "examples_added": examples_added,
+                })
 
         try:
             if is_single:
