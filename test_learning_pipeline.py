@@ -17,7 +17,7 @@ class LearningPipelineTests(unittest.TestCase):
         self.base = Path(self.temp.name)
         self.db = self.base / "studio.sqlite3"
         with sqlite3.connect(self.db) as con:
-            con.execute("CREATE TABLE messages(role TEXT, content TEXT)")
+            con.execute("CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, content TEXT)")
             for text in [
                 "Erstelle einen vollständigen Discord Economy Bot mit SQLite und Slash Commands.",
                 "Schreibe ein Python Programm das JSON-Dateien validiert und Fehler zeigt.",
