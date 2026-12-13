@@ -32,7 +32,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "5.9.1-pebble"
+VERSION = "5.9.2-pebble"
 BASE_DIR = Path(__file__).resolve().parent / "Brigarde_AI_Data"
 WORKSPACE = BASE_DIR / "workspace"
 DB_PATH = BASE_DIR / "studio.sqlite3"
@@ -967,7 +967,7 @@ textarea.big{min-height:160px;resize:vertical;font-family:inherit}.editor{min-he
  <div id="knowledgeView" class="view hidden"><div class="scroll"><div class="section"><h2>Wissen & Lernen</h2><p>Gesprächsverlauf und Quellen werden automatisch als abrufbares Gedächtnis verwendet. Das ist <b>kein</b> Training neuronaler Gewichte.</p>
  <div class="panel"><h3>Dein Lernstand</h3><div id="learningStats" class="muted">Lade ...</div><div class="btnrow"><button class="btn primary" onclick="refreshDocs()">↻ Programmierwissen aktualisieren</button><button class="btn" onclick="exportTraining()">Eigene Daten (.jsonl)</button><button class="btn" onclick="downloadTrainingExamples()">Trainingsbeispiele (.jsonl)</button><button class="btn" onclick="downloadBackup()">Vollständiges Backup (.zip)</button></div><div id="learnStatus" class="tiny"></div></div>
  <div class="panel"><h3>Trainingsdaten für das eigene Modell</h3><p>Schreibe im Chat <b>Lerne alles</b>. Dann werden aus deinen bisherigen eigenen Programmierfragen bis zu 8 neue Trainingsbeispiele mit einem freigegebenen OpenRouter-Lehrermodell erzeugt (kann Kosten verursachen). Das trainiert noch keine Gewichte auf PebbleHost.</p><div id="trainingStatus" class="tiny">Noch kein Trainingslauf.</div></div>
- <div class="panel"><h3>Öffentliche Trainingsdaten importieren</h3><p>ZIP mit <code>manifest.json</code>, <code>knowledge.jsonl</code> und <code>sft_examples.jsonl</code> (max. 4 MB) hochladen. Der Import erweitert das Nachschlagewissen, trainiert aber noch keine Modellgewichte.</p><input type="file" id="datasetZip" accept=".zip,application/zip"><div class="btnrow"><button class="btn primary" onclick="importDatasetZip()">Datensatz-ZIP importieren</button><button class="btn" onclick="downloadImportedExamples()">Importierte Trainingsbeispiele herunterladen</button></div><div id="importStatus" class="tiny"></div></div>
+ <div class="panel"><h3>Öffentliche Trainingsdaten importieren</h3><p>Bis zu <b>25 MB</b>: einzelne Datensatz-ZIPs oder die gesamte <b>Brigarde_AI_Alle_Trainings_ZIPs.zip</b> mit allen 32 Unterpaketen direkt hochladen. Kein vorheriges Entpacken erforderlich. Der Import erweitert das Nachschlagewissen, trainiert aber noch keine Modellgewichte.</p><input type="file" id="datasetZip" accept=".zip,application/zip"><div class="btnrow"><button class="btn primary" onclick="importDatasetZip()">Datensatz-ZIP importieren</button><button class="btn" onclick="downloadImportedExamples()">Importierte Trainingsbeispiele herunterladen</button></div><div id="importStatus" class="tiny"></div></div>
  <div class="panel"><h3>Wissen manuell beibringen</h3><label for="knowTitle">Titel</label><input id="knowTitle" placeholder="z. B. Meine Discord-Bot-Konventionen"><label for="knowContent">Wissen / Regeln / Code</label><textarea class="big" id="knowContent" placeholder="Schreibe hier Informationen, die die KI bei späteren Fragen berücksichtigen soll."></textarea><div class="btnrow"><button class="btn primary" onclick="addKnowledge()">Wissen speichern</button></div></div>
  <h3>Gespeichertes Wissen</h3><div id="knowledgeList"></div></div></div></div>
  <div id="mediaView" class="view hidden"><div class="scroll"><div class="section"><h2>Bilder & KI-Vision</h2><p>Nutze OpenRouter-Modelle, die Bilder verstehen oder erstellen können. Bilddaten werden an den gewählten Modellanbieter gesendet. <b>Auf HTTP können Fotos und Schlüssel abgefangen werden – HTTPS einrichten!</b> Bildgenerierung kann kostenpflichtig sein.</p>
@@ -1122,12 +1122,12 @@ function readFileAsDataUrl(file){
 }
 async function importDatasetZip(){
  const file=$('datasetZip').files[0];if(!file)return showToast('ZIP-Datei auswählen.',true);
- if(file.size>4000000)return showToast('ZIP darf höchstens 4 MB haben.',true);
- const status=$('importStatus');status.textContent='ZIP wird geprüft und importiert …';
+ if(file.size>25000000)return showToast('Trainingsdaten-ZIP darf höchstens 25 MB haben.',true);
+ const status=$('importStatus');status.textContent='ZIP wird geprüft. Bei Sammel-ZIPs werden alle enthaltenen Datensatzpakete importiert …';
  try{
   const url=await readFileAsDataUrl(file);
   const out=await request('/api/dataset/import',{zip_b64:String(url).split(',')[1]});
-  status.textContent='Importiert: '+out.knowledge_added+' neue Wissensabschnitte, '+out.examples_added+' Trainingsbeispiele. Keine Modellgewichte trainiert.';
+  status.textContent='Import abgeschlossen: '+out.packages_imported+' Paket(e), '+out.knowledge_added+' neue Wissensabschnitte, '+out.examples_added+' Trainingsbeispiele. Keine Modellgewichte trainiert.';
   loadStats();loadKnowledge();
  }catch(e){status.textContent='Import fehlgeschlagen: '+e.message;showToast(e.message,true);}
 }
@@ -1391,7 +1391,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/logout":
             return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
         try:
-            value = self.parse_json(35_000_000 if route == "/api/chat" else 5_500_000 if route == "/api/dataset/import" else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
+            value = self.parse_json(35_000_000 if route in ("/api/chat", "/api/dataset/import") else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
             if route == "/api/dataset/import":
                 from studio_addons import import_public_dataset
                 result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
