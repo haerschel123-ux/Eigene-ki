@@ -1244,7 +1244,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/logout":
             return self.send_bytes(200, b'{"ok":true}', extra={"Set-Cookie": "brigarde_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
         try:
-            value = self.parse_json(4_300_000 if route in ("/api/vision", "/api/dataset/import") else MAX_BODY_BYTES)
+            value = self.parse_json(5_500_000 if route == "/api/dataset/import" else 4_300_000 if route == "/api/vision" else MAX_BODY_BYTES)
             if route == "/api/dataset/import":
                 from studio_addons import import_public_dataset
                 result = import_public_dataset(value.get("zip_b64"), DB_PATH, BASE_DIR / "training")
