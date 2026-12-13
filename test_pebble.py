@@ -126,7 +126,7 @@ class PebbleTests(unittest.TestCase):
  def test_15_upload_image_and_text_in_chat(self):
   mod.RUNTIME.change({"provider":"local","model":"test-local"})
   json.load(self.open("/api/login",{"password":mod.access_password()}))
-  png=b"\\x89PNG\\r\\n\\x1a\\n"+b"\\x00"*100
+  png=b"\x89PNG\r\n\x1a\n"+b"\x00"*100
   image="data:image/png;base64,"+base64.b64encode(png).decode()
   attachments=[
    {"name":"bild.png","data":image},
@@ -145,7 +145,7 @@ class PebbleTests(unittest.TestCase):
   self.assertTrue(any(x.get("type")=="image_url" for x in last))
   self.assertTrue(any("DayZ" in x.get("text","") for x in last))
   history=json.load(self.open("/api/messages?id="+str(result["chat_id"])))
-  texts="\\n".join(x["content"] for x in history["messages"])
+  texts="\n".join(x["content"] for x in history["messages"])
   self.assertIn("bild.png",texts)
   self.assertIn("config.json",texts)
   self.assertNotIn(image,texts)
