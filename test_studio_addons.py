@@ -1,0 +1,81 @@
+"""Offline checks for ZIP import and image APIs (real API not called)."""
+import base64
+import io
+import json
+import sqlite3
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+import studio_addons as addon
+
+
+class ExtrasTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.db = self.base / "db.sqlite3"
+        with sqlite3.connect(self.db) as con:
+            con.execute("CREATE TABLE knowledge(title TEXT,content TEXT,source TEXT,source_url TEXT UNIQUE,updated_at TEXT)")
+
+    def pack(self):
+        manifest = {"license": "PSF-2.0", "training_not_performed": True}
+        note = {"id": "python-test-001", "title": "Python reference",
+                "content": "This public Python programming reference describes types, functions, loops and values in detailed tutorial form.",
+                "source_url": "https://docs.python.org/3/reference/", "license": "PSF-2.0"}
+        answer = {"messages": [
+            {"role": "user", "content": "Explain Python syntax basics"},
+            {"role": "assistant", "content": "Python syntax describes how to write variables and functions, including loops and other expressions."}],
+            "meta": {"id": "python-test-001", "source": "python_docs_psf",
+                     "license": "PSF-2.0", "public_documentation": True, "reviewed": False}}
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+            archive.writestr("knowledge.jsonl", json.dumps(note))
+            archive.writestr("sft_examples.jsonl", json.dumps(answer))
+        return base64.b64encode(out.getvalue()).decode()
+
+    def test_import_idempotent(self):
+        data = self.pack()
+        first = addon.import_public_dataset(data, self.db, self.base / "training")
+        again = addon.import_public_dataset(data, self.db, self.base / "training")
+        self.assertEqual((first["knowledge_added"], first["examples_added"]), (1, 1))
+        self.assertEqual((again["knowledge_added"], again["examples_added"]), (0, 0))
+
+    def test_reject_invalid_zip(self):
+        with self.assertRaises(ValueError):
+            addon.import_public_dataset("not-base64", self.db, self.base)
+
+    def test_image_magic_validation(self):
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"a" * 100).decode()
+        self.assertTrue(addon.validate_image("data:image/png;base64," + png))
+        with self.assertRaises(ValueError):
+            addon.validate_image("data:image/jpeg;base64," + png)
+
+    def test_vision_request_shape(self):
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"a" * 100).decode()
+        def mock(endpoint, payload, key, **kwargs):
+            self.assertEqual(endpoint, "https://openrouter.ai/api/v1/chat/completions")
+            self.assertEqual(payload["messages"][0]["content"][1]["type"], "image_url")
+            return {"choices": [{"message": {"content": "Ein rotes Haus."}}]}
+        with patch.object(addon, "_post_json", side_effect=mock):
+            result = addon.analyze_image("sk-or-dummy", "google/gemini-3-flash-preview",
+                                         "Erkenne das Bild", "data:image/png;base64," + png)
+        self.assertEqual(result["analysis"], "Ein rotes Haus.")
+
+    def test_generate_request_shape(self):
+        def mock(endpoint, payload, key, **kwargs):
+            self.assertEqual(endpoint, "https://openrouter.ai/api/v1/images")
+            self.assertEqual(payload["response_format"], "b64_json")
+            return {"data": [{"media_type": "image/png",
+                              "b64_json": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"x" * 150).decode()}]}
+        with patch.object(addon, "_post_json", side_effect=mock):
+            result = addon.generate_image("sk-or-dummy", "bytedance-seed/seedream-4.5",
+                                          "Ein rotes Haus", "1:1")
+        self.assertTrue(result["image"].startswith("data:image/png;base64,"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
