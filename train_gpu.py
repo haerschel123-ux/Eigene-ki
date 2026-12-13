@@ -18,7 +18,12 @@ def load_examples(path):
                 continue
             record = json.loads(line)
             meta = record.get("meta", {})
-            if meta.get("source") != "openrouter_distillable_text" or meta.get("enforced") is not True:
+            source = meta.get("source")
+            allowed_teacher = source == "openrouter_distillable_text" and meta.get("enforced") is True
+            allowed_docs = (source == "python_docs_psf"
+                            and meta.get("license") == "PSF-2.0"
+                            and meta.get("public_documentation") is True)
+            if not (allowed_teacher or allowed_docs):
                 raise ValueError("Line {}: source not eligible for training.".format(index))
             messages = record.get("messages", [])
             if (len(messages) != 2 or messages[0].get("role") != "user"
